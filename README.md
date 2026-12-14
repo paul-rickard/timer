@@ -7,6 +7,13 @@ A playful time-tracking app for work tasks. It runs on **iPhone** (distributed v
 - **Submit the day.** 🚀 shows a summary and fires confetti, then locks the day. Your 🔥 streak counts consecutive working days you've submitted.
 - **Team view (admins).** See everyone's totals and submission status by day or week, then **Export CSV**.
 
+<p>
+  <img src="docs/screenshots/03-today-running.png" width="200" />
+  <img src="docs/screenshots/06-celebration.png" width="200" />
+  <img src="docs/screenshots/07-history.png" width="200" />
+  <img src="docs/screenshots/09-team.png" width="200" />
+</p>
+
 Timers live in the database (`started_at`), so they keep running if you close the app or switch devices.
 
 ## Tech
