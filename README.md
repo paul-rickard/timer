@@ -40,7 +40,7 @@ See [`supabase/README.md`](supabase/README.md) for the full steps. In short:
 2. Under **Authentication → URL Configuration**, set the Site URL to your web app URL and add it to Redirect URLs. On the built-in email sender the email contains a sign-in link (web). For 6-digit codes, which the iPhone app needs, set up custom SMTP, then add `{{ .Token }}` to the **Magic Link** and **Confirm sign up** templates.
 3. Sign in once in the app, then make yourself admin:
    `update profiles set is_admin = true where email = 'you@company.com';`
-4. Edit task types in **Table Editor → task_types** (name, emoji, colour, order, active).
+4. Roles and their task types are seeded by the migrations (12 roles, 195 tasks). Tweak them in **Table Editor → task_types / roles**. Everyone picks their role on first sign-in. See `supabase/README.md`.
 
 ## 2. Run locally
 

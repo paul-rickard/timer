@@ -15,8 +15,9 @@ This creates:
 
 | Table | Purpose |
 |---|---|
-| `profiles` | One per user (auto-created on sign-up). `is_admin` unlocks the Team tab. |
-| `task_types` | The preconfigured tasks shown as tiles. Seeded with 8 examples. |
+| `profiles` | One per user (auto-created on sign-up). `role_id` is the role they picked. `is_admin` unlocks the Team tab. |
+| `roles` | The 12 role types users choose from. |
+| `task_types` | The preconfigured tasks shown as tiles, one list per role (`role_id`), each with a `description` shown in the app. |
 | `time_entries` | Each block of tracked time. Only one may be running (`ended_at is null`) per user. |
 | `timesheets` | A row means that user's day is **submitted and locked**. |
 
@@ -26,7 +27,8 @@ Row Level Security rules:
 - Users only see their own data.
 - Entries on a submitted day can't be inserted, edited or deleted.
 - Only `submit_timesheet` can lock a day.
-- Users can't make themselves admin.
+- Users can set their own role, but can't make themselves admin.
+- Roles and task types are read-only from the app.
 - Admins can read everything.
 
 ## Email one-time codes
@@ -44,11 +46,14 @@ Row Level Security rules:
 update public.profiles set is_admin = true where email = 'you@company.com';
 ```
 
-## Managing task types
+## Managing roles and task types
 
-Use **Table Editor → task_types**:
-- `name`, `emoji`, `color` (hex like `#FF7675`), `sort_order` (lower comes first).
+The role and task lists come from `seed/roles.mjs`, which is the source of truth. It holds the roles, each role's tasks and definitions, and the emoji/colour rules. `npm run seed:roles` regenerates `migrations/20261214000300_roles.sql` from it.
+
+- **Small tweaks** (rename a task, fix a definition, reorder, hide): use **Table Editor → task_types** (`name`, `description`, `emoji`, `color`, `sort_order`, `active`) or **roles**.
+- **New role or task:** insert a row in `roles` or `task_types` (set `role_id`). Or add it to `seed/roles.mjs` and write a new migration with just the inserts.
 - Set `active = false` to hide a task without breaking old entries. Don't delete task types that have been used.
+- People pick their role on first sign-in and can change it from **History → Change role**. Time already logged keeps its original task.
 
 ## Tests
 
@@ -57,3 +62,4 @@ Use **Table Editor → task_types**:
 - that submitted days are locked
 - that users can't see each other's data
 - that admins can see everything
+- that roles are seeded, users can set only their own role, and roles are read-only

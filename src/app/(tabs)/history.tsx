@@ -4,9 +4,10 @@ import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import { StackBar } from '@/components/stack-bar';
 import { Button, Card, ErrorNote, Loading, Screen, Txt } from '@/components/ui';
+import { roleEmoji } from '@/constants/roles';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { useAllTaskTypes, useMyTimesheets, useProfile, useRecentEntries } from '@/lib/api';
+import { useAllTaskTypes, useMyTimesheets, useProfile, useRecentEntries, useRoles } from '@/lib/api';
 import { confirm } from '@/lib/confirm';
 import { light } from '@/lib/haptics';
 import { supabase } from '@/lib/supabase';
@@ -19,6 +20,7 @@ export default function History() {
   const timesheets = useMyTimesheets();
   const tasks = useAllTaskTypes();
   const profile = useProfile();
+  const roles = useRoles();
 
   if (entries.isLoading || timesheets.isLoading || tasks.isLoading) return <Loading />;
 
@@ -107,6 +109,26 @@ export default function History() {
       })}
 
       <Card style={{ gap: Spacing.two, marginTop: Spacing.four }}>
+        <Txt variant="caption" muted>
+          Your role
+        </Txt>
+        {(() => {
+          const role = roles.data?.find((r) => r.id === profile.data?.role_id);
+          return (
+            <Txt variant="bodyBold" testID="my-role">
+              {roleEmoji(role?.name)} {role?.name ?? 'Not set'}
+            </Txt>
+          );
+        })()}
+        <Button
+          label="Change role"
+          kind="secondary"
+          onPress={() => router.push({ pathname: '/choose-role', params: { change: '1' } })}
+          testID="change-role"
+        />
+      </Card>
+
+      <Card style={{ gap: Spacing.two }}>
         <Txt variant="caption" muted>
           Signed in as
         </Txt>

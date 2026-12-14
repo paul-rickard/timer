@@ -1,6 +1,16 @@
-export type TaskType = {
+export type Role = {
   id: string;
   name: string;
+  sort_order: number;
+  active: boolean;
+};
+
+export type TaskType = {
+  id: string;
+  role_id: string | null;
+  name: string;
+  /** Definition: what time belongs in this task. One item per line. */
+  description: string;
   emoji: string;
   color: string;
   sort_order: number;
@@ -29,4 +39,5 @@ export type Profile = {
   email: string | null;
   display_name: string | null;
   is_admin: boolean;
+  role_id: string | null;
 };

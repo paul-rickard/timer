@@ -4,11 +4,12 @@ import { useUserId } from '@/providers/auth';
 
 import { supabase } from './supabase';
 import { addDays, toDateKey } from './time';
-import type { Profile, TaskType, TimeEntry, Timesheet } from './types';
+import type { Profile, Role, TaskType, TimeEntry, Timesheet } from './types';
 
 // Note: admins can read everyone's rows, so "my" queries always filter by user_id.
 
 const keys = {
+  roles: ['roles'] as const,
   tasks: ['task_types'] as const,
   profile: (uid: string) => ['profile', uid] as const,
   day: (uid: string, date: string) => ['entries', uid, date] as const,
@@ -23,13 +24,29 @@ function unwrap<T>({ data, error }: { data: T | null; error: { message: string }
   return data as T;
 }
 
-export function useTaskTypes() {
+export function useRoles() {
   return useQuery({
-    queryKey: keys.tasks,
+    queryKey: keys.roles,
+    queryFn: async () => unwrap<Role[]>(await supabase.from('roles').select('*').eq('active', true).order('sort_order')),
+    staleTime: 10 * 60_000,
+  });
+}
+
+/** Active task types for the signed-in user's role. */
+export function useTaskTypes() {
+  const profile = useProfile();
+  const roleId = profile.data?.role_id ?? null;
+  const query = useQuery({
+    queryKey: [...keys.tasks, 'role', roleId],
+    enabled: Boolean(roleId),
     queryFn: async () =>
-      unwrap<TaskType[]>(await supabase.from('task_types').select('*').eq('active', true).order('sort_order')),
+      unwrap<TaskType[]>(
+        await supabase.from('task_types').select('*').eq('role_id', roleId!).eq('active', true).order('sort_order'),
+      ),
     staleTime: 5 * 60_000,
   });
+  // Without a role there is nothing to load: report "not loading" so screens don't spin forever.
+  return { ...query, isLoading: profile.isLoading || (Boolean(roleId) && query.isLoading) };
 }
 
 /** All task types incl. inactive (for labelling old entries). */
@@ -96,6 +113,17 @@ export function useMyTimesheets() {
       unwrap<Timesheet[]>(
         await supabase.from('timesheets').select('*').eq('user_id', uid).order('work_date', { ascending: false }).limit(400),
       ),
+  });
+}
+
+export function useSetRole() {
+  const qc = useQueryClient();
+  const uid = useUserId();
+  return useMutation({
+    mutationFn: async (roleId: string) =>
+      unwrap<Profile>(await supabase.from('profiles').update({ role_id: roleId }).eq('id', uid).select().single()),
+    onSuccess: (profile) => qc.setQueryData(keys.profile(uid), profile),
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.tasks }),
   });
 }
 

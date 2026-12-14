@@ -1,3 +1,4 @@
+import { Redirect } from 'expo-router';
 import { Tabs } from 'expo-router/tabs';
 import { Text } from 'react-native';
 
@@ -13,6 +14,9 @@ export default function TabsLayout() {
   const t = useTheme();
   const profile = useProfile();
   const isAdmin = profile.data?.is_admin ?? false;
+
+  // First sign-in: pick a role before anything else.
+  if (profile.data && !profile.data.role_id) return <Redirect href="/choose-role" />;
 
   return (
     <Tabs

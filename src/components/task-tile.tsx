@@ -27,9 +27,11 @@ type Props = {
   runningSeconds: number;
   disabled?: boolean;
   onPress: () => void;
+  /** Long-press shows the task's definition. */
+  onLongPress?: () => void;
 };
 
-export function TaskTile({ task, running, todaySeconds, runningSeconds, disabled, onPress }: Props) {
+export function TaskTile({ task, running, todaySeconds, runningSeconds, disabled, onPress, onLongPress }: Props) {
   const t = useTheme();
   const pulse = useSharedValue(1);
   const press = useSharedValue(1);
@@ -64,6 +66,8 @@ export function TaskTile({ task, running, todaySeconds, runningSeconds, disabled
         onPressIn={() => (press.value = withSpring(0.94, { damping: 15 }))}
         onPressOut={() => (press.value = withSpring(1, { damping: 12 }))}
         onPress={onPress}
+        onLongPress={onLongPress}
+        delayLongPress={350}
         style={[
           styles.tile,
           running
@@ -74,11 +78,11 @@ export function TaskTile({ task, running, todaySeconds, runningSeconds, disabled
         <View style={[styles.emojiBubble, { backgroundColor: running ? withAlpha('#FFFFFF', 0.25) : withAlpha(task.color, 0.18) }]}>
           <Txt style={styles.emoji}>{task.emoji}</Txt>
         </View>
-        <Txt variant="bodyBold" color={fg} numberOfLines={1}>
-          {task.name}
+        <Txt variant="small" color={fg} numberOfLines={2} style={styles.name}>
+          {breakable(task.name)}
         </Txt>
-        <Txt variant="small" color={running ? fg : t.textSecondary} style={styles.meta}>
-          {running ? `● ${formatClock(runningSeconds)}` : todaySeconds > 0 ? formatDuration(todaySeconds) : 'Tap to start'}
+        <Txt variant="caption" color={running ? fg : t.textSecondary} style={styles.meta} numberOfLines={1}>
+          {running ? `● ${formatClock(runningSeconds)}` : todaySeconds > 0 ? formatDuration(todaySeconds) : ' '}
         </Txt>
       </Pressable>
     </Animated.View>
@@ -86,25 +90,25 @@ export function TaskTile({ task, running, todaySeconds, runningSeconds, disabled
 }
 
 const styles = StyleSheet.create({
-  wrap: { flexBasis: '40%', flexGrow: 1 },
+  // 3 per row on phones, 4+ on wider screens.
+  wrap: { flexBasis: '30%', flexGrow: 1, maxWidth: '33%', minWidth: 100 },
   tile: {
-    borderRadius: Radius.lg,
+    borderRadius: Radius.md,
     borderWidth: 2,
-    padding: Spacing.three,
+    padding: Spacing.two + 2,
     gap: Spacing.one,
     minHeight: 112,
-    shadowOffset: { width: 0, height: 8 },
-    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 6 },
+    shadowRadius: 12,
     elevation: 0,
   },
-  emojiBubble: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: Spacing.one,
-  },
-  emoji: { fontSize: 26, lineHeight: 32 },
-  meta: { fontVariant: ['tabular-nums'] },
+  emojiBubble: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  emoji: { fontSize: 20, lineHeight: 26 },
+  name: { fontWeight: '800', lineHeight: 17, minHeight: 34 },
+  meta: { fontVariant: ['tabular-nums'], letterSpacing: 0.2, textTransform: 'none' },
 });
+
+/** Lets long "A/B/C" names wrap after a slash instead of mid-word. */
+function breakable(name: string) {
+  return name.replace(/\//g, '/\u200B');
+}

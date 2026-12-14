@@ -1,16 +1,29 @@
-import { StyleSheet, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { DayBody, DaySubmit, useDayLock } from '@/components/day-panel';
+import { TaskInfoSheet } from '@/components/task-info-sheet';
 import { TaskTile } from '@/components/task-tile';
 import { TimerHero } from '@/components/timer-hero';
 import { ErrorNote, Loading, Screen, Txt } from '@/components/ui';
-import { Spacing } from '@/constants/theme';
+import { roleEmoji } from '@/constants/roles';
+import { Radius, Spacing } from '@/constants/theme';
 import { useNow } from '@/hooks/use-now';
 import { useTheme } from '@/hooks/use-theme';
-import { useAllTaskTypes, useDayEntries, useProfile, useRunningEntry, useStopTask, useSwitchTask, useTaskTypes } from '@/lib/api';
-import { tap, warn } from '@/lib/haptics';
+import {
+  useAllTaskTypes,
+  useDayEntries,
+  useProfile,
+  useRoles,
+  useRunningEntry,
+  useStopTask,
+  useSwitchTask,
+  useTaskTypes,
+} from '@/lib/api';
+import { light, tap, warn } from '@/lib/haptics';
 import { notify } from '@/lib/confirm';
 import { formatDayLabel, secondsByTask, toDateKey } from '@/lib/time';
+import type { TaskType } from '@/lib/types';
 
 function greeting(hour: number) {
   if (hour < 12) return 'Good morning';
@@ -24,6 +37,8 @@ export default function Today() {
   const allTasks = useAllTaskTypes();
   const running = useRunningEntry();
   const profile = useProfile();
+  const roles = useRoles();
+  const [info, setInfo] = useState<{ title: string; tasks: TaskType[] } | null>(null);
 
   const now = useNow(true);
   const today = toDateKey(new Date(now));
@@ -59,6 +74,7 @@ export default function Today() {
   };
 
   const name = profile.data?.display_name;
+  const role = roles.data?.find((r) => r.id === profile.data?.role_id);
 
   return (
     <Screen footer={<DaySubmit date={today} entries={dayEntries} now={now} locked={locked} streak={streak} />}>
@@ -89,6 +105,24 @@ export default function Today() {
 
       <ErrorNote error={tasks.error ?? entries.error ?? running.error} />
 
+      <View style={styles.roleRow}>
+        <Txt variant="small" muted numberOfLines={1} style={{ flexShrink: 1 }}>
+          {roleEmoji(role?.name)} {role?.name ?? 'Your tasks'}
+        </Txt>
+        <Pressable
+          testID="what-goes-where"
+          accessibilityRole="button"
+          onPress={() => {
+            light();
+            setInfo({ title: `What goes where? ${roleEmoji(role?.name)}`, tasks: tasks.data ?? [] });
+          }}
+          style={({ pressed }) => [styles.infoPill, { backgroundColor: t.backgroundSelected, opacity: pressed ? 0.7 : 1 }]}>
+          <Txt variant="small" color={t.primary}>
+            ⓘ What goes where?
+          </Txt>
+        </Pressable>
+      </View>
+
       <View style={styles.grid}>
         {(tasks.data ?? []).map((task) => (
           <TaskTile
@@ -99,14 +133,22 @@ export default function Today() {
             todaySeconds={byTask.get(task.id) ?? 0}
             disabled={locked}
             onPress={() => onTile(task.id)}
+            onLongPress={() => {
+              light();
+              setInfo({ title: 'About this task', tasks: [task] });
+            }}
           />
         ))}
-        {tasks.data?.length === 0 && (
-          <Txt muted>No task types yet. Add some to the task_types table in Supabase.</Txt>
-        )}
+        {tasks.data?.length === 0 && <Txt muted>No tasks for your role yet. An admin can add them in Supabase.</Txt>}
       </View>
+      {(tasks.data?.length ?? 0) > 0 && (
+        <Txt variant="caption" muted style={{ textAlign: 'center', textTransform: 'none' }}>
+          Tip: press and hold a tile to see what belongs in it
+        </Txt>
+      )}
 
       <DayBody date={today} entries={dayEntries} tasks={taskMap} now={now} locked={locked} />
+      <TaskInfoSheet title={info?.title ?? ''} tasks={info?.tasks ?? null} onClose={() => setInfo(null)} />
     </Screen>
   );
 }
@@ -114,5 +156,7 @@ export default function Today() {
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
   streak: { paddingVertical: Spacing.two, paddingHorizontal: Spacing.three, borderRadius: 999 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.three },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  roleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two },
+  infoPill: { paddingVertical: 6, paddingHorizontal: Spacing.three, borderRadius: Radius.pill },
 });

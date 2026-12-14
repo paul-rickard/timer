@@ -54,7 +54,8 @@
     "typecheck": "tsc --noEmit",
     "test": "jest",
     "test:db": "./supabase/tests/run.sh",
-    "build:web": "expo export -p web"
+    "build:web": "expo export -p web",
+    "seed:roles": "node scripts/gen-role-seed.mjs"
   },
   "private": true,
   "jest": {

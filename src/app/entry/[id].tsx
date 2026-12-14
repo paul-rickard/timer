@@ -2,11 +2,12 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
+import { Definition } from '@/components/task-info-sheet';
 import { TimeField } from '@/components/time-field';
 import { Button, Card, ErrorNote, Loading, Screen, Txt } from '@/components/ui';
 import { Fonts, Radius, readableOn, Spacing, withAlpha } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { useDeleteEntry, useEntry, useSaveEntry, useTaskTypes } from '@/lib/api';
+import { useAllTaskTypes, useDeleteEntry, useEntry, useSaveEntry, useTaskTypes } from '@/lib/api';
 import { confirm } from '@/lib/confirm';
 import { light, success, warn } from '@/lib/haptics';
 import { combineDateTime, formatDayLabel, formatDuration, formatTimeOfDay, toDateKey } from '@/lib/time';
@@ -55,6 +56,7 @@ function EntryForm({
   const t = useTheme();
   const isNew = !id;
   const tasks = useTaskTypes();
+  const allTasks = useAllTaskTypes();
   const save = useSaveEntry();
   const del = useDeleteEntry();
 
@@ -100,7 +102,11 @@ function EntryForm({
     }
   };
 
-  const taskList = tasks.data ?? [];
+  // Tasks for my role, plus the entry's own task if it came from another role (or was retired).
+  const roleTasks = tasks.data ?? [];
+  const original = allTasks.data?.find((x) => x.id === initial.taskId);
+  const taskList = original && !roleTasks.some((x) => x.id === original.id) ? [original, ...roleTasks] : roleTasks;
+  const selectedTask = taskList.find((x) => x.id === taskId);
 
   return (
     <Screen>
@@ -135,6 +141,15 @@ function EntryForm({
           );
         })}
       </View>
+
+      {selectedTask && (
+        <Card style={{ gap: Spacing.one }}>
+          <Txt variant="caption" muted>
+            {selectedTask.emoji} What belongs in {selectedTask.name}
+          </Txt>
+          <Definition text={selectedTask.description} />
+        </Card>
+      )}
 
       <Card style={styles.times}>
         <View style={styles.timeCol}>
