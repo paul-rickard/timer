@@ -37,7 +37,7 @@ supabase/           SQL migration + RLS tests
 See [`supabase/README.md`](supabase/README.md) for the full steps. In short:
 
 1. Run each file in `supabase/migrations/` (in filename order) in the Supabase **SQL Editor**.
-2. Under **Authentication → Emails → Magic Link**, add `{{ .Token }}` so emails contain a 6-digit code.
+2. Under **Authentication → URL Configuration**, set the Site URL to your web app URL and add it to Redirect URLs. On the built-in email sender the email contains a sign-in link (web). For 6-digit codes, which the iPhone app needs, set up custom SMTP, then add `{{ .Token }}` to the **Magic Link** and **Confirm sign up** templates.
 3. Sign in once in the app, then make yourself admin:
    `update profiles set is_admin = true where email = 'you@company.com';`
 4. Edit task types in **Table Editor → task_types** (name, emoji, colour, order, active).

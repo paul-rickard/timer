@@ -19,7 +19,11 @@ export default function SignIn() {
   const sendCode = async () => {
     setBusy(true);
     setError(null);
-    const { error } = await supabase.auth.signInWithOtp({ email: email.trim().toLowerCase() });
+    const { error } = await supabase.auth.signInWithOtp({
+      email: email.trim().toLowerCase(),
+      // Web: the emailed link brings you straight back here, signed in.
+      options: Platform.OS === 'web' ? { emailRedirectTo: window.location.origin } : undefined,
+    });
     setBusy(false);
     if (error) {
       warn();
@@ -78,7 +82,8 @@ export default function SignIn() {
               </>
             ) : (
               <>
-                <Txt variant="bodyBold">Enter the code we sent to {email}</Txt>
+                <Txt variant="bodyBold">Check your email ({email}) 📬</Txt>
+                <Txt muted>Tap the sign-in link in the email{Platform.OS === 'web' ? ' and this page will sign you in' : ''}, or enter the 6-digit code if the email has one.</Txt>
                 <TextInput
                   testID="code-input"
                   style={[input, styles.code]}
