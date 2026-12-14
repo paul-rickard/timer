@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { DayBody, DayFooter } from '@/components/day-panel';
 import { DayNav } from '@/components/day-nav';
+import { NoteSheet, type JustStopped } from '@/components/note-sheet';
 import { PastDayHero } from '@/components/past-day-hero';
 import { TaskInfoSheet } from '@/components/task-info-sheet';
 import { TaskTile } from '@/components/task-tile';
@@ -26,6 +27,7 @@ import {
 } from '@/lib/api';
 import { notify } from '@/lib/confirm';
 import { light, tap, warn } from '@/lib/haptics';
+import { ASK_NOTE_MIN_SECONDS } from '@/lib/notes';
 import { addDays, fromDateKey, loggedStreak, secondsByTask, toDateKey, totalSeconds } from '@/lib/time';
 import type { TaskType } from '@/lib/types';
 
@@ -86,6 +88,7 @@ function DayScreen({
   const recent = useRecentEntries();
   const entries = useDayEntries(date);
   const [info, setInfo] = useState<{ title: string; tasks: TaskType[] } | null>(null);
+  const [justStopped, setJustStopped] = useState<JustStopped | null>(null);
 
   const switchTask = useSwitchTask();
   const stopTask = useStopTask();
@@ -103,7 +106,16 @@ function DayScreen({
 
   const onError = (e: unknown) => {
     warn();
+    setJustStopped(null);
     notify('Hmm, that didn’t work', e instanceof Error ? e.message : String(e));
+  };
+
+  /** The running timer is about to stop (stop or switch): ask what it was, unless it was a mis-tap. */
+  const askAboutRunning = () => {
+    if (!runningEntry || runningEntry.id === 'optimistic') return;
+    const task = taskMap.get(runningEntry.task_type_id);
+    if (!task || runningSeconds < ASK_NOTE_MIN_SECONDS) return;
+    setJustStopped({ entryId: runningEntry.id, task, seconds: runningSeconds, note: runningEntry.note });
   };
 
   const onTile = (taskId: string) => {
@@ -112,12 +124,14 @@ function DayScreen({
       router.push({ pathname: '/entry/[id]', params: { id: 'new', date, task: taskId } });
       return;
     }
+    askAboutRunning();
     if (runningEntry?.task_type_id === taskId) stopTask.mutate(undefined, { onError });
     else switchTask.mutate(taskId, { onError });
   };
 
   const onStop = () => {
     tap();
+    askAboutRunning();
     stopTask.mutate(undefined, { onError });
   };
 
@@ -200,6 +214,7 @@ function DayScreen({
 
       <DayBody date={date} entries={dayEntries} tasks={taskMap} now={now} />
       <TaskInfoSheet title={info?.title ?? ''} tasks={info?.tasks ?? null} onClose={() => setInfo(null)} />
+      <NoteSheet stopped={justStopped} onClose={() => setJustStopped(null)} />
     </Screen>
   );
 }

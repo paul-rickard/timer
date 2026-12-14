@@ -2,14 +2,16 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
+import { NoteChips } from '@/components/note-chips';
 import { Definition } from '@/components/task-info-sheet';
 import { TimeField } from '@/components/time-field';
 import { Button, Card, ErrorNote, Loading, Screen, Txt } from '@/components/ui';
 import { Fonts, Radius, readableOn, Spacing, withAlpha } from '@/constants/theme';
 import { SpookyContext, useTheme } from '@/hooks/use-theme';
-import { useAllTaskTypes, useDayEntries, useDeleteEntry, useEntry, useSaveEntry, useTaskTypes } from '@/lib/api';
+import { useAllTaskTypes, useDayEntries, useDeleteEntry, useEntry, useRecentEntries, useSaveEntry, useTaskTypes } from '@/lib/api';
 import { confirm } from '@/lib/confirm';
 import { light, success, warn } from '@/lib/haptics';
+import { recentNotes } from '@/lib/notes';
 import { combineDateTime, combineEndTime, formatDayLabel, formatDuration, formatTimeOfDay, toDateKey } from '@/lib/time';
 import type { TimeEntry } from '@/lib/types';
 
@@ -78,6 +80,7 @@ function EntryForm({
   const allTasks = useAllTaskTypes();
   const save = useSaveEntry();
   const del = useDeleteEntry();
+  const recent = useRecentEntries();
 
   const [taskId, setTaskId] = useState(initial.taskId);
   const [start, setStart] = useState(initial.start);
@@ -219,6 +222,14 @@ function EntryForm({
           { backgroundColor: t.backgroundElement, borderColor: t.border, color: t.text, fontFamily: Fonts.rounded },
         ]}
       />
+
+      {taskId && (
+        <NoteChips
+          notes={recentNotes(recent.data ?? [], taskId, 6, id).filter((n) => n !== note.trim())}
+          color={selectedTask?.color}
+          onPick={setNote}
+        />
+      )}
 
       <ErrorNote error={error ?? loadError} />
       <Button label={isNew ? 'Add entry' : 'Save changes'} icon="💾" onPress={onSave} loading={save.isPending} testID="save-entry" />

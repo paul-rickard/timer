@@ -221,6 +221,16 @@ export function useSaveEntry() {
   });
 }
 
+/** Set (or clear) just the note on an entry, e.g. from the "what was it?" sheet after stopping. */
+export function useSetNote() {
+  const invalidate = useInvalidateMine();
+  return useMutation({
+    mutationFn: async ({ id, note }: { id: string; note: string | null }) =>
+      unwrap(await supabase.from('time_entries').update({ note }).eq('id', id).select().single()),
+    onSettled: invalidate,
+  });
+}
+
 export function useDeleteEntry() {
   const invalidate = useInvalidateMine();
   return useMutation({
