@@ -17,6 +17,7 @@ import {
   formatDuration,
   formatTimeOfDay,
   IDLE_LIMIT_MS,
+  NATIVE_IDLE_LIMIT_MS,
   type RunningCheck,
 } from '@/lib/time';
 import type { TaskType, TimeEntry } from '@/lib/types';
@@ -28,8 +29,8 @@ import { Button, Txt } from './ui';
 const HEARTBEAT_MS = 60_000;
 /** Only judge a running timer on data this recent; otherwise refetch first. */
 const FRESH_MS = 90_000;
-/** Web can heartbeat while the tab is open; native apps are paused in the background. */
-const IDLE_LIMIT = Platform.OS === 'web' ? IDLE_LIMIT_MS : null;
+/** Web heartbeats while the tab is open; native apps pause in the background, so they get 3 hours. */
+const IDLE_LIMIT = Platform.OS === 'web' ? IDLE_LIMIT_MS : NATIVE_IDLE_LIMIT_MS;
 
 /**
  * Looks after the running timer while signed in:

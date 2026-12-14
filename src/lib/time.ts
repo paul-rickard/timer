@@ -118,8 +118,10 @@ export function endOfDay(dateKey: string): number {
   return fromDateKey(addDays(dateKey, 1)).getTime();
 }
 
-/** How long a running timer may go without a heartbeat before we ask (web only). */
+/** How long a running timer may go without a heartbeat before we ask (web: the tab heartbeats while open). */
 export const IDLE_LIMIT_MS = 5 * 60_000;
+/** Native apps can't heartbeat in the background, so allow a long meeting with the phone locked. */
+export const NATIVE_IDLE_LIMIT_MS = 3 * 60 * 60_000;
 /** Heartbeats within this long before midnight count as "the app was open at midnight". */
 export const MIDNIGHT_GRACE_MS = 3 * 60_000;
 
@@ -132,7 +134,7 @@ export type RunningCheck =
 
 /**
  * Decide what to do with a running timer.
- * `idleLimitMs` is null where the app can't send heartbeats in the background (native).
+ * `idleLimitMs` is how long without a heartbeat counts as "nobody was watching" (null = never).
  */
 export function checkRunning(
   entry: Pick<TimeEntry, 'started_at' | 'work_date' | 'last_seen_at'>,

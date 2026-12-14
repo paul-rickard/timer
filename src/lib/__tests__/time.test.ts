@@ -12,6 +12,7 @@ import {
   combineEndTime,
   endOfDay,
   loggedStreak,
+  NATIVE_IDLE_LIMIT_MS,
   toDateKey,
   toHours,
   totalSeconds,
@@ -135,8 +136,14 @@ describe('checkRunning', () => {
     expect(checkRunning(entry(9, 11), at(14))).toEqual({ kind: 'ask', lastSeen: at(11), latest: at(14), crossedMidnight: false });
   });
 
-  it('never asks about idling on native (no background heartbeats)', () => {
-    expect(checkRunning(entry(9, 11), at(14), null)).toEqual({ kind: 'ok' });
+  it('on native, allows up to 3 hours in the background, then asks', () => {
+    expect(checkRunning(entry(9, 11), at(13, 59), NATIVE_IDLE_LIMIT_MS)).toEqual({ kind: 'ok' });
+    expect(checkRunning(entry(9, 11), at(14, 1), NATIVE_IDLE_LIMIT_MS)).toEqual({
+      kind: 'ask',
+      lastSeen: at(11),
+      latest: at(14, 1),
+      crossedMidnight: false,
+    });
   });
 
   it('stops at midnight without asking if the app was open', () => {
