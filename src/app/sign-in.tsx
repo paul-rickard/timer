@@ -55,7 +55,7 @@ export default function SignIn() {
           <Txt style={styles.logo}>⏱️</Txt>
           <Txt variant="title">Timer</Txt>
           <Txt muted style={{ textAlign: 'center' }}>
-            Track your day in a tap. Submit it with a 🎉.
+            Track your day in a tap. It saves itself ✨
           </Txt>
         </Animated.View>
 

@@ -91,7 +91,7 @@ For later updates, run `build` and `submit` again (the build number auto-increme
 
 ## 4. Web version (optional)
 
-Live at **https://chuckious-tes-timer.expo.app** (EAS Hosting). To redeploy: `npx expo export -p web && npx eas-cli@latest deploy --prod`.
+Live at **https://apac-tes-timer.expo.app** (EAS Hosting). To redeploy: `npx expo export -p web && npx eas-cli@latest deploy --prod`.
 
 
 ```bash
