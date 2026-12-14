@@ -2,7 +2,7 @@
 
 ## Apply the schema
 
-**Option A: dashboard (easiest).** Open **SQL Editor → New query**, paste the contents of `migrations/20261214000000_init.sql`, and click **Run**.
+**Option A: dashboard (easiest).** Open **SQL Editor → New query**, then paste and **Run** each file in `migrations/` in filename order.
 
 **Option B: CLI.**
 ```bash

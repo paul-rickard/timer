@@ -64,4 +64,12 @@ do $$ begin
   assert (select total_seconds from public.timesheets) > 0, 'total recorded';
 end $$;
 reset role;
-\echo 'ALL RLS TESTS PASSED'
+\echo 'AUTHENTICATED TESTS PASSED'
+
+-- ---- Anonymous callers can't use RPCs or helpers -------------------------
+set role anon;
+select pg_temp.expect_error($q$ select public.submit_timesheet('2026-12-14') $q$, 'anon submit');
+select pg_temp.expect_error($q$ select public.handle_new_user() $q$, 'anon trigger fn');
+select pg_temp.expect_error($q$ select private.is_day_locked('00000000-0000-0000-0000-00000000000a', '2026-12-14') $q$, 'anon helper');
+reset role;
+\echo 'ANON TESTS PASSED'

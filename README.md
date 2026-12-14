@@ -36,7 +36,7 @@ supabase/           SQL migration + RLS tests
 
 See [`supabase/README.md`](supabase/README.md) for the full steps. In short:
 
-1. Run `supabase/migrations/20261214000000_init.sql` in the Supabase **SQL Editor**.
+1. Run each file in `supabase/migrations/` (in filename order) in the Supabase **SQL Editor**.
 2. Under **Authentication → Emails → Magic Link**, add `{{ .Token }}` so emails contain a 6-digit code.
 3. Sign in once in the app, then make yourself admin:
    `update profiles set is_admin = true where email = 'you@company.com';`
