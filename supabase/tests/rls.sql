@@ -105,6 +105,63 @@ do $$ begin
   assert (select count(*) from public.profiles) = 3, 'admin sees profiles';
 end $$;
 reset role;
+
+-- ---- Supervisors: dave -> erin -> frank (frank sees dave + erin; erin sees dave) ----
+insert into auth.users (id, email) values
+  ('00000000-0000-0000-0000-0000000000d1', 'Dave@example.com'),
+  ('00000000-0000-0000-0000-0000000000e1', 'erin@example.com'),
+  ('00000000-0000-0000-0000-0000000000f1', 'frank@example.com');
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000d1', false);
+update public.profiles set supervisor_email = 'erin@example.com' where id = auth.uid();
+select public.switch_task((select id from public.task_types where name = 'Meeting' limit 1), '2026-12-14');
+select public.stop_task();
+select pg_temp.expect_error($q$ update public.profiles set supervisor_email = 'dave@example.com' $q$, 'supervisor = self');
+select pg_temp.expect_error($q$ update public.profiles set supervisor_email = 'Erin@Example.com' $q$, 'supervisor email must be lower-case');
+select pg_temp.expect_error($q$ update public.profiles set supervisor_email = 'not-an-email' $q$, 'supervisor email format');
+-- dave can't attach other people to anyone
+update public.profiles set supervisor_email = 'dave@example.com' where id = '00000000-0000-0000-0000-0000000000f1';
+do $$ begin
+  assert (select count(*) from public.profiles) = 1, 'dave sees only himself';
+end $$;
+
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000e1', false);
+update public.profiles set supervisor_email = 'frank@example.com' where id = auth.uid();
+select public.switch_task((select id from public.task_types where name = 'Meeting' limit 1), '2026-12-14');
+select public.stop_task();
+do $$ begin
+  assert (select count(*) from public.profiles) = 2, 'erin sees herself + dave';
+  assert (select count(*) from public.time_entries) = 2, 'erin sees dave''s entry + her own';
+  assert (select count(*) from public.time_entries where user_id = '00000000-0000-0000-0000-0000000000d1') = 1, 'erin sees dave';
+end $$;
+-- supervisors can read but not change reports' time
+update public.time_entries set note = 'boss edit' where user_id = '00000000-0000-0000-0000-0000000000d1';
+delete from public.time_entries where user_id = '00000000-0000-0000-0000-0000000000d1';
+update public.profiles set display_name = 'hacked' where id = '00000000-0000-0000-0000-0000000000d1';
+
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000f1', false);
+do $$ begin
+  assert (select supervisor_email from public.profiles where id = auth.uid()) is null, 'dave could not set frank''s supervisor';
+  assert (select count(*) from public.profiles) = 3, 'frank sees dave + erin + himself';
+  assert (select count(*) from public.time_entries) = 2, 'frank sees both reports'' entries';
+  assert (select count(*) from public.time_entries where note = 'boss edit') = 0, 'erin could not edit dave';
+  assert (select count(*) from public.profiles where display_name = 'hacked') = 0, 'erin could not rename dave';
+  assert (select count(*) from public.profiles where id in ('00000000-0000-0000-0000-00000000000a','00000000-0000-0000-0000-00000000000b')) = 0, 'frank sees nobody outside his tree';
+end $$;
+
+-- A loop (frank -> dave) must not hang; everyone in the loop sees the others
+update public.profiles set supervisor_email = 'dave@example.com' where id = auth.uid();
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000d1', false);
+do $$ begin
+  assert (select count(*) from public.profiles) = 3, 'loop resolves';
+end $$;
+
+-- Alice/Bob still can't see the new people
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+do $$ begin
+  assert (select count(*) from public.profiles) = 1, 'alice still sees only herself';
+end $$;
+reset role;
 \echo 'AUTHENTICATED TESTS PASSED'
 
 -- ---- Anonymous callers can't use RPCs or helpers -------------------------
@@ -113,5 +170,6 @@ select pg_temp.expect_error($q$ select public.heartbeat() $q$, 'anon heartbeat')
 select pg_temp.expect_error($q$ select public.stop_task() $q$, 'anon stop');
 select pg_temp.expect_error($q$ select public.handle_new_user() $q$, 'anon trigger fn');
 select pg_temp.expect_error($q$ select private.is_admin() $q$, 'anon helper');
+select pg_temp.expect_error($q$ select private.my_reports() $q$, 'anon reports helper');
 reset role;
 \echo 'ANON TESTS PASSED'

@@ -18,7 +18,7 @@ export function entriesCsv(entries: TimeEntry[], tasks: TaskType[], profiles: Pr
   const sorted = [...entries].sort(
     (a, b) => a.work_date.localeCompare(b.work_date) || a.user_id.localeCompare(b.user_id) || a.started_at.localeCompare(b.started_at),
   );
-  const header = ['Date', 'Person', 'Email', 'Role', 'Task', 'Start', 'End', 'Hours', 'Note'];
+  const header = ['Date', 'Person', 'Email', 'Reports to', 'Role', 'Task', 'Start', 'End', 'Hours', 'Note'];
   return toCsv([
     header,
     ...sorted.map((e) => {
@@ -28,6 +28,7 @@ export function entriesCsv(entries: TimeEntry[], tasks: TaskType[], profiles: Pr
         e.work_date,
         p?.display_name ?? '',
         p?.email ?? '',
+        p?.supervisor_email ?? '',
         // The role the task belongs to (stable even if the person later changes role).
         (task?.role_id && roleById.get(task.role_id)?.name) || '',
         task?.name ?? 'Unknown',

@@ -15,7 +15,7 @@ This creates:
 
 | Table | Purpose |
 |---|---|
-| `profiles` | One per user (auto-created on sign-up). `role_id` is the role they picked. `is_admin` unlocks the Team tab. |
+| `profiles` | One per user (auto-created on sign-up). `role_id` is the role they picked. `supervisor_email` is who they report to. `is_admin` unlocks the full Team tab. |
 | `roles` | The 12 role types users choose from. |
 | `task_types` | The preconfigured tasks shown as tiles, one list per role (`role_id`), each with a `description` shown in the app. |
 | `time_entries` | Each block of tracked time. Only one may be running (`ended_at is null`) per user. `last_seen_at` is the running timer's latest heartbeat. |
@@ -26,6 +26,7 @@ It also creates these RPCs: `switch_task`, `stop_task(p_at)` (stop now or at a g
 Row Level Security rules:
 - Users only see their own data.
 - Users can add, edit and delete their own entries on any day.
+- Supervisors can read (not change) the profiles and entries of everyone below them. The chain follows `supervisor_email` → the supervisor's sign-in email, and only the person reporting can set it.
 - Users can set their own role, but can't make themselves admin.
 - Roles and task types are read-only from the app.
 - Admins can read everything.
@@ -59,6 +60,7 @@ The role and task lists come from `seed/roles.mjs`, which is the source of truth
 `tests/run.sh` spins up a throwaway local Postgres, applies a tiny stand-in for Supabase's `auth` schema (`tests/supabase_shim.sql`), runs the migration, then runs `tests/rls.sql`. That file checks:
 - switching, stopping (incl. at a given time) and heartbeats
 - that past days stay editable
+- the supervisor chain: who can see whom, read-only, and that loops don't hang
 - that users can't see each other's data
 - that admins can see everything
 - that roles are seeded, users can set only their own role, and roles are read-only

@@ -118,6 +118,33 @@ export function useSetRole() {
   });
 }
 
+/** Set (or clear, with null) who I report to. */
+export function useSetSupervisor() {
+  const qc = useQueryClient();
+  const uid = useUserId();
+  return useMutation({
+    mutationFn: async (email: string | null) =>
+      unwrap<Profile>(
+        await supabase.from('profiles').update({ supervisor_email: email }).eq('id', uid).select().single(),
+      ),
+    onSuccess: (profile) => qc.setQueryData(keys.profile(uid), profile),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['team'] }),
+  });
+}
+
+/** True if I can see anyone else (my reports, or everyone if I'm an admin). */
+export function useHasReports() {
+  const uid = useUserId();
+  return useQuery({
+    queryKey: ['team', 'has-reports', uid],
+    queryFn: async () => {
+      const rows = unwrap<{ id: string }[]>(await supabase.from('profiles').select('id').neq('id', uid).limit(1));
+      return rows.length > 0;
+    },
+    staleTime: 60_000,
+  });
+}
+
 function useInvalidateMine() {
   const qc = useQueryClient();
   const uid = useUserId();

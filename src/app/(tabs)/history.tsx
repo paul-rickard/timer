@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
 import { StackBar } from '@/components/stack-bar';
+import { SupervisorCard } from '@/components/supervisor-card';
 import { Button, Card, ErrorNote, Loading, Screen, Txt } from '@/components/ui';
 import { roleEmoji } from '@/constants/roles';
 import { Radius, Spacing } from '@/constants/theme';
@@ -141,6 +142,8 @@ export default function History() {
           testID="change-role"
         />
       </Card>
+
+      <SupervisorCard />
 
       <Card style={{ gap: Spacing.two }}>
         <Txt variant="caption" muted>

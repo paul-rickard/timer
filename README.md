@@ -8,7 +8,8 @@ A playful time-tracking app for work tasks. It runs on **iPhone** (distributed v
 - **Fix the past.** Use ‹ › (or tap a day in History) to go back. The app turns spooky 👻 while you edit a past day; **Back to today** returns you.
 - **Midnight stops the clock.** A timer running at midnight stops at 00:00.
 - **Closed the app with a timer running?** The app sends a heartbeat every minute. If the browser was closed or you were signed out, you'll be asked when you actually stopped before anything is saved. (iPhone apps can't heartbeat in the background, so there it asks after 3 hours away, or if a timer was left running past midnight.)
-- **Team view (admins).** See everyone's totals by day or week, who's tracking right now, then **Export CSV**.
+- **Supervisors.** In History, add the email of the person you report to. They get a **My team** tab showing you and everyone below them (A reports to B, B reports to C: C sees A and B). It's read-only, works before they've signed up, and you can remove it any time.
+- **Team view (admins).** See everyone's totals by day or week as an org chart, who's tracking right now, then **Export CSV** (with a "Reports to" column).
 
 <p>
   <img src="docs/screenshots/03-today-running.png" width="200" />

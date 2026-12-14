@@ -6,10 +6,11 @@ import { Button, Card, ErrorNote, Loading, Screen, Txt } from '@/components/ui';
 import { roleEmoji } from '@/constants/roles';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { useAllTaskTypes, useProfile, useRoles, useTeam } from '@/lib/api';
+import { useAllTaskTypes, useHasReports, useProfile, useRoles, useTeam } from '@/lib/api';
 import { notify } from '@/lib/confirm';
 import { entriesCsv } from '@/lib/csv';
 import { light } from '@/lib/haptics';
+import { orgTree } from '@/lib/org';
 import { shareCsv } from '@/lib/share-csv';
 import { addDays, formatDayLabel, formatDuration, fromDateKey, secondsByTask, toDateKey, totalSeconds } from '@/lib/time';
 
@@ -33,14 +34,19 @@ export default function Team() {
   const from = mode === 'day' ? anchor : weekStart(anchor);
   const to = mode === 'day' ? anchor : addDays(from, 6);
   const isAdmin = profile.data?.is_admin ?? false;
-  const team = useTeam(from, to, isAdmin);
+  const hasReports = useHasReports();
+  const canSee = isAdmin || (hasReports.data ?? false);
+  const team = useTeam(from, to, canSee);
 
-  if (profile.isLoading) return <Loading />;
-  if (!isAdmin) {
+  if (profile.isLoading || hasReports.isLoading) return <Loading />;
+  if (!canSee) {
     return (
       <Screen>
         <Txt variant="title">Team</Txt>
-        <Txt muted>Only admins can see the team view.</Txt>
+        <Txt muted>
+          Nobody reports to you yet. When someone adds your email ({profile.data?.email}) as their supervisor, their time
+          shows up here.
+        </Txt>
       </Screen>
     );
   }
@@ -54,7 +60,10 @@ export default function Team() {
       : `${fromDateKey(from).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} – ${fromDateKey(to).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}`;
 
   const roleById = new Map((roles.data ?? []).map((r) => [r.id, r]));
-  const people = (data?.profiles ?? []).filter((p) => !roleFilter || p.role_id === roleFilter);
+  // Admins see the whole org chart; supervisors see everyone below them (not themselves).
+  const tree = orgTree(data?.profiles ?? [], isAdmin ? undefined : profile.data?.id);
+  const rows = tree.filter((r) => !roleFilter || r.profile.role_id === roleFilter);
+  const people = rows.map((r) => r.profile);
   const peopleIds = new Set(people.map((p) => p.id));
   const usedRoles = (roles.data ?? []).filter((r) => data?.profiles.some((p) => p.role_id === r.id));
 
@@ -75,7 +84,12 @@ export default function Team() {
 
   return (
     <Screen>
-      <Txt variant="title">Team 👥</Txt>
+      <Txt variant="title">{isAdmin ? 'Team 👥' : 'My team 👥'}</Txt>
+      {!isAdmin && (
+        <Txt variant="small" muted>
+          Everyone who reports to you, directly or through someone else. Read-only.
+        </Txt>
+      )}
 
       <View style={[styles.segment, { backgroundColor: t.backgroundSelected }]}>
         {(['day', 'week'] as Mode[]).map((m) => (
@@ -125,8 +139,9 @@ export default function Team() {
       <ErrorNote error={team.error} />
       {team.isLoading && <Loading />}
 
+      {data && rows.length === 0 && <Txt muted>Nobody to show for this filter.</Txt>}
       {data &&
-        people.map((p) => {
+        rows.map(({ profile: p, depth, manager }) => {
           const mine = data.entries.filter((e) => e.user_id === p.id);
           const days = new Set(mine.map((e) => e.work_date)).size;
           const tracking = mine.some((e) => !e.ended_at);
@@ -138,7 +153,14 @@ export default function Team() {
                 ? { label: `${days} day${days === 1 ? '' : 's'} logged`, color: t.backgroundSelected, fg: t.text }
                 : null;
           return (
-            <Card key={p.id} style={{ gap: Spacing.two }}>
+            <Card
+              key={p.id}
+              style={{
+                gap: Spacing.two,
+                marginLeft: Math.min(depth, 4) * Spacing.four,
+                borderLeftWidth: depth > 0 ? 4 : 1,
+                borderLeftColor: depth > 0 ? t.primary : t.border,
+              }}>
               <View style={styles.personRow}>
                 <View style={{ flex: 1 }}>
                   <Txt variant="bodyBold">{p.display_name || p.email}</Txt>
@@ -146,6 +168,12 @@ export default function Team() {
                     {p.role_id ? `${roleEmoji(roleById.get(p.role_id)?.name)} ${roleById.get(p.role_id)?.name}` : 'No role yet'}
                     {p.display_name ? ` · ${p.email}` : ''}
                   </Txt>
+                  {(manager || p.supervisor_email) && (
+                    <Txt variant="small" muted numberOfLines={1} testID={`reports-to-${p.email}`}>
+                      ↳ reports to{' '}
+                      {manager?.id === profile.data?.id ? 'you' : manager ? manager.display_name || manager.email : p.supervisor_email}
+                    </Txt>
+                  )}
                 </View>
                 <Txt variant="heading">{formatDuration(totalSeconds(mine))}</Txt>
               </View>

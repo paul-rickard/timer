@@ -35,4 +35,6 @@ export type Profile = {
   display_name: string | null;
   is_admin: boolean;
   role_id: string | null;
+  /** Lower-case email of the person this user reports to. */
+  supervisor_email: string | null;
 };
