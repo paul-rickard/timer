@@ -8,7 +8,10 @@ import {
   formatClock,
   formatDuration,
   secondsByTask,
-  submitStreak,
+  checkRunning,
+  combineEndTime,
+  endOfDay,
+  loggedStreak,
   toDateKey,
   toHours,
   totalSeconds,
@@ -92,18 +95,62 @@ describe('findOverlaps', () => {
   });
 });
 
-describe('submitStreak', () => {
+describe('loggedStreak', () => {
   // 2026-12-14 is a Monday
-  it('skips weekends and tolerates today not yet submitted', () => {
-    expect(submitStreak(['2026-12-11', '2026-12-10', '2026-12-09'], '2026-12-14')).toBe(3);
+  it('skips weekends and tolerates today has nothing logged yet', () => {
+    expect(loggedStreak(['2026-12-11', '2026-12-10', '2026-12-09'], '2026-12-14')).toBe(3);
   });
-  it('includes today when submitted', () => {
-    expect(submitStreak(['2026-12-14', '2026-12-11'], '2026-12-14')).toBe(2);
+  it('includes today when logged', () => {
+    expect(loggedStreak(['2026-12-14', '2026-12-11'], '2026-12-14')).toBe(2);
   });
   it('breaks on a missed weekday', () => {
-    expect(submitStreak(['2026-12-11', '2026-12-09'], '2026-12-14')).toBe(1);
+    expect(loggedStreak(['2026-12-11', '2026-12-09'], '2026-12-14')).toBe(1);
   });
-  it('is zero with nothing submitted', () => {
-    expect(submitStreak([], '2026-12-14')).toBe(0);
+  it('is zero with nothing logged', () => {
+    expect(loggedStreak([], '2026-12-14')).toBe(0);
+  });
+});
+
+describe('combineEndTime', () => {
+  it('treats 00:00 as the midnight that ends the day', () => {
+    expect(combineEndTime('2026-12-14', '00:00')).toBe(new Date(2026, 11, 15).toISOString());
+    expect(combineEndTime('2026-12-14', '17:30')).toBe(new Date(2026, 11, 14, 17, 30).toISOString());
+  });
+});
+
+describe('checkRunning', () => {
+  const day = '2026-12-14';
+  const at = (h: number, m = 0) => new Date(2026, 11, 14, h, m).getTime();
+  const entry = (startH: number, seenH: number, seenM = 0) => ({
+    work_date: day,
+    started_at: new Date(at(startH)).toISOString(),
+    last_seen_at: new Date(at(seenH, seenM)).toISOString(),
+  });
+
+  it('is fine while the app keeps sending heartbeats', () => {
+    expect(checkRunning(entry(9, 11, 59), at(12))).toEqual({ kind: 'ok' });
+  });
+
+  it('asks after the app went quiet (web)', () => {
+    expect(checkRunning(entry(9, 11), at(14))).toEqual({ kind: 'ask', lastSeen: at(11), latest: at(14), crossedMidnight: false });
+  });
+
+  it('never asks about idling on native (no background heartbeats)', () => {
+    expect(checkRunning(entry(9, 11), at(14), null)).toEqual({ kind: 'ok' });
+  });
+
+  it('stops at midnight without asking if the app was open', () => {
+    const tomorrow = new Date(2026, 11, 15, 0, 0, 30).getTime();
+    expect(checkRunning(entry(20, 23, 59), tomorrow)).toEqual({ kind: 'midnight', stopAt: endOfDay(day) });
+  });
+
+  it('asks (capped at midnight) if nobody was watching at midnight', () => {
+    const nextMorning = new Date(2026, 11, 15, 8).getTime();
+    expect(checkRunning(entry(15, 17), nextMorning, null)).toEqual({
+      kind: 'ask',
+      lastSeen: at(17),
+      latest: endOfDay(day),
+      crossedMidnight: true,
+    });
   });
 });

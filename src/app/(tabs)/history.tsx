@@ -7,34 +7,42 @@ import { Button, Card, ErrorNote, Loading, Screen, Txt } from '@/components/ui';
 import { roleEmoji } from '@/constants/roles';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { useAllTaskTypes, useMyTimesheets, useProfile, useRecentEntries, useRoles } from '@/lib/api';
+import { useAllTaskTypes, useProfile, useRecentEntries, useRoles, useRunningEntry, useStopTask } from '@/lib/api';
 import { confirm } from '@/lib/confirm';
 import { light } from '@/lib/haptics';
 import { supabase } from '@/lib/supabase';
-import { formatDayLabel, formatDuration, secondsByTask, submitStreak, toDateKey, totalSeconds } from '@/lib/time';
+import { addDays, formatDayLabel, formatDuration, fromDateKey, loggedStreak, secondsByTask, toDateKey, totalSeconds } from '@/lib/time';
 import type { TimeEntry } from '@/lib/types';
 
 export default function History() {
   const t = useTheme();
   const entries = useRecentEntries();
-  const timesheets = useMyTimesheets();
+  const running = useRunningEntry();
+  const stop = useStopTask();
   const tasks = useAllTaskTypes();
   const profile = useProfile();
   const roles = useRoles();
 
-  if (entries.isLoading || timesheets.isLoading || tasks.isLoading) return <Loading />;
+  if (entries.isLoading || tasks.isLoading) return <Loading />;
 
   const taskMap = new Map((tasks.data ?? []).map((x) => [x.id, x]));
-  const submitted = new Set((timesheets.data ?? []).map((s) => s.work_date));
   const byDate = new Map<string, TimeEntry[]>();
   for (const e of entries.data ?? []) byDate.set(e.work_date, [...(byDate.get(e.work_date) ?? []), e]);
   const days = [...byDate.keys()].sort().reverse();
   const today = toDateKey();
-  const streak = submitStreak([...submitted], today);
-  const drafts = days.filter((d) => !submitted.has(d) && d !== today).length;
+  const streak = loggedStreak(days, today);
+  // Monday-based week
+  const monday = addDays(today, -((fromDateKey(today).getDay() + 6) % 7));
+  const weekSeconds = days.filter((d) => d >= monday).reduce((sum, d) => sum + totalSeconds(byDate.get(d)!), 0);
 
   const signOut = async () => {
-    if (await confirm('Sign out?', 'Any running timer keeps running.', 'Sign out')) await supabase.auth.signOut();
+    const runningTask = running.data ? taskMap.get(running.data.task_type_id) : undefined;
+    const message = running.data
+      ? `Your ${runningTask?.name ?? ''} timer will stop now.`
+      : 'You can sign back in any time.';
+    if (!(await confirm('Sign out?', message, 'Sign out'))) return;
+    if (running.data) await stop.mutateAsync(undefined).catch(() => {});
+    await supabase.auth.signOut();
   };
 
   return (
@@ -50,36 +58,42 @@ export default function History() {
           </Txt>
         </Card>
         <Card style={styles.stat}>
-          <Txt style={styles.statEmoji}>✅</Txt>
-          <Txt variant="heading">{submitted.size}</Txt>
+          <Txt style={styles.statEmoji}>📅</Txt>
+          <Txt variant="heading">{days.length}</Txt>
           <Txt variant="caption" muted>
-            submitted
+            days logged
           </Txt>
         </Card>
         <Card style={styles.stat}>
-          <Txt style={styles.statEmoji}>{drafts ? '📝' : '✨'}</Txt>
-          <Txt variant="heading">{drafts}</Txt>
+          <Txt style={styles.statEmoji}>⏱️</Txt>
+          <Txt variant="heading" testID="week-total">
+            {formatDuration(weekSeconds)}
+          </Txt>
           <Txt variant="caption" muted>
-            to submit
+            this week
           </Txt>
         </Card>
       </View>
 
-      <ErrorNote error={entries.error ?? timesheets.error} />
+      <ErrorNote error={entries.error} />
 
       {days.length === 0 && <Txt muted>No time logged in the last 60 days yet.</Txt>}
+      {days.length > 0 && (
+        <Txt variant="small" muted>
+          Tap a day to view or fix it. Everything saves automatically.
+        </Txt>
+      )}
 
       {days.map((date, i) => {
         const list = byDate.get(date)!;
-        const isSubmitted = submitted.has(date);
         return (
           <Animated.View key={date} entering={FadeInDown.delay(Math.min(i, 10) * 40)}>
             <Pressable
               testID={`day-${date}`}
               onPress={() => {
                 light();
-                if (date === today) router.navigate('/');
-                else router.push({ pathname: '/day/[date]', params: { date } });
+                // Past days open in Today's spooky edit mode.
+                router.navigate({ pathname: '/', params: date === today ? {} : { date } });
               }}
               style={({ pressed }) => [
                 styles.day,
@@ -92,15 +106,15 @@ export default function History() {
                 <Txt variant="bodyBold" style={{ fontVariant: ['tabular-nums'] }}>
                   {formatDuration(totalSeconds(list))}
                 </Txt>
-                <View
-                  style={[
-                    styles.badge,
-                    { backgroundColor: isSubmitted ? t.success : date === today ? t.backgroundSelected : t.warning },
-                  ]}>
-                  <Txt variant="caption" color={isSubmitted ? '#fff' : date === today ? t.text : '#fff'}>
-                    {isSubmitted ? '✓ Submitted' : date === today ? 'In progress' : 'Draft'}
+                {date === today ? (
+                  <View style={[styles.badge, { backgroundColor: t.backgroundSelected }]}>
+                    <Txt variant="caption">Today</Txt>
+                  </View>
+                ) : (
+                  <Txt variant="small" muted>
+                    Edit ›
                   </Txt>
-                </View>
+                )}
               </View>
               <StackBar byTask={secondsByTask(list)} tasks={taskMap} />
             </Pressable>

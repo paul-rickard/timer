@@ -6,39 +6,58 @@ import { Definition } from '@/components/task-info-sheet';
 import { TimeField } from '@/components/time-field';
 import { Button, Card, ErrorNote, Loading, Screen, Txt } from '@/components/ui';
 import { Fonts, Radius, readableOn, Spacing, withAlpha } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
-import { useAllTaskTypes, useDeleteEntry, useEntry, useSaveEntry, useTaskTypes } from '@/lib/api';
+import { SpookyContext, useTheme } from '@/hooks/use-theme';
+import { useAllTaskTypes, useDayEntries, useDeleteEntry, useEntry, useSaveEntry, useTaskTypes } from '@/lib/api';
 import { confirm } from '@/lib/confirm';
 import { light, success, warn } from '@/lib/haptics';
-import { combineDateTime, formatDayLabel, formatDuration, formatTimeOfDay, toDateKey } from '@/lib/time';
+import { combineDateTime, combineEndTime, formatDayLabel, formatDuration, formatTimeOfDay, toDateKey } from '@/lib/time';
+import type { TimeEntry } from '@/lib/types';
 
 function nowHHMM(offsetMin = 0) {
   const d = new Date(Date.now() + offsetMin * 60_000);
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
+/** Default times for a new entry on a past day: right after the day's last entry, else 09:00. */
+function pastDefaults(dayEntries: TimeEntry[]) {
+  const ends = dayEntries.filter((e) => e.ended_at).map((e) => e.ended_at!).sort();
+  const last = ends.at(-1);
+  const start = last ? formatTimeOfDay(last) : '09:00';
+  if (start === '00:00' && last) return { start: '23:00', end: '00:00' };
+  const [h, m] = start.split(':').map(Number);
+  const end = h >= 23 ? '00:00' : `${String(h + 1).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  return { start, end };
+}
+
 export default function EntryEditor() {
-  const params = useLocalSearchParams<{ id: string; date?: string }>();
+  const params = useLocalSearchParams<{ id: string; date?: string; task?: string }>();
   const isNew = params.id === 'new';
   const entry = useEntry(isNew ? undefined : params.id);
   const tasks = useTaskTypes();
+  const today = toDateKey();
+  const date = entry.data?.work_date ?? params.date ?? today;
+  const dayEntries = useDayEntries(date);
+  const past = date < today;
 
-  if ((!isNew && entry.isLoading) || tasks.isLoading) return <Loading />;
+  if ((!isNew && entry.isLoading) || tasks.isLoading || (isNew && past && dayEntries.isLoading)) return <Loading />;
 
   const e = entry.data;
+  const defaults = past ? pastDefaults(dayEntries.data ?? []) : { start: nowHHMM(-30), end: nowHHMM() };
   return (
-    <EntryForm
-      key={e?.id ?? 'new'}
-      id={isNew ? undefined : params.id}
-      date={e?.work_date ?? params.date ?? toDateKey()}
-      initial={{
-        taskId: e?.task_type_id ?? tasks.data?.[0]?.id ?? null,
-        start: e ? formatTimeOfDay(e.started_at) : nowHHMM(-30),
-        end: e?.ended_at ? formatTimeOfDay(e.ended_at) : nowHHMM(),
-        note: e?.note ?? '',
-      }}
-      loadError={entry.error ?? tasks.error}
-    />
+    <SpookyContext value={past}>
+      <EntryForm
+        key={e?.id ?? 'new'}
+        id={isNew ? undefined : params.id}
+        date={date}
+        initial={{
+          taskId: e?.task_type_id ?? params.task ?? tasks.data?.[0]?.id ?? null,
+          start: e ? formatTimeOfDay(e.started_at) : defaults.start,
+          end: e?.ended_at ? formatTimeOfDay(e.ended_at) : defaults.end,
+          note: e?.note ?? '',
+        }}
+        loadError={entry.error ?? tasks.error}
+      />
+    </SpookyContext>
   );
 }
 
@@ -67,7 +86,7 @@ function EntryForm({
   const [error, setError] = useState<string | null>(null);
 
   const startIso = combineDateTime(date, start);
-  const endIso = combineDateTime(date, end);
+  const endIso = combineEndTime(date, end);
   const seconds = (Date.parse(endIso) - Date.parse(startIso)) / 1000;
 
   const onSave = async () => {
@@ -110,8 +129,18 @@ function EntryForm({
 
   return (
     <Screen>
-      <Stack.Screen options={{ title: isNew ? 'Add time' : 'Edit time' }} />
+      <Stack.Screen
+        options={{
+          title: isNew ? 'Add time' : 'Edit time',
+          ...(t.spooky && {
+            headerStyle: { backgroundColor: t.backgroundElement },
+            headerTintColor: t.text,
+            title: isNew ? '👻 Add time' : '👻 Edit time',
+          }),
+        }}
+      />
       <Txt variant="caption" muted>
+        {t.spooky ? '🦇 Back in time · ' : ''}
         {formatDayLabel(date)}
       </Txt>
 

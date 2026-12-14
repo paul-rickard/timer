@@ -14,13 +14,11 @@ export function Timeline({
   entries,
   tasks,
   now,
-  locked,
   date,
 }: {
   entries: TimeEntry[];
   tasks: Map<string, TaskType>;
   now: number;
-  locked: boolean;
   date: string;
 }) {
   const t = useTheme();
@@ -30,21 +28,19 @@ export function Timeline({
     <View style={styles.list}>
       <View style={styles.header}>
         <Txt variant="heading">Timeline</Txt>
-        {!locked && (
-          <Pressable
-            testID="add-entry"
-            accessibilityRole="button"
-            accessibilityLabel="Add a time entry"
-            onPress={() => {
-              light();
-              router.push({ pathname: '/entry/[id]', params: { id: 'new', date } });
-            }}
-            style={({ pressed }) => [styles.add, { backgroundColor: t.backgroundSelected, opacity: pressed ? 0.7 : 1 }]}>
-            <Txt variant="small" color={t.primary}>
-              ＋ Add time
-            </Txt>
-          </Pressable>
-        )}
+        <Pressable
+          testID="add-entry"
+          accessibilityRole="button"
+          accessibilityLabel="Add a time entry"
+          onPress={() => {
+            light();
+            router.push({ pathname: '/entry/[id]', params: { id: 'new', date } });
+          }}
+          style={({ pressed }) => [styles.add, { backgroundColor: t.backgroundSelected, opacity: pressed ? 0.7 : 1 }]}>
+          <Txt variant="small" color={t.primary}>
+            ＋ Add time
+          </Txt>
+        </Pressable>
       </View>
 
       {entries.length === 0 && (
@@ -53,7 +49,7 @@ export function Timeline({
         </Txt>
       )}
 
-      {overlaps.size > 0 && !locked && (
+      {overlaps.size > 0 && (
         <Txt variant="small" color={t.warning}>
           ⚠️ Some entries overlap. Tap one to fix its times.
         </Txt>
@@ -68,7 +64,7 @@ export function Timeline({
           <Animated.View key={e.id} entering={FadeInDown.delay(i * 30)} layout={LinearTransition}>
             <Pressable
               testID={`entry-${i}`}
-              disabled={locked || running}
+              disabled={running}
               onPress={() => {
                 light();
                 router.push({ pathname: '/entry/[id]', params: { id: e.id } });

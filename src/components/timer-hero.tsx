@@ -20,18 +20,16 @@ export function TimerHero({
   task,
   now,
   onStop,
-  locked,
 }: {
   running: TimeEntry | null;
   task: TaskType | undefined;
   now: number;
   onStop: () => void;
-  locked: boolean;
 }) {
   const t = useTheme();
 
   if (!running || !task) {
-    const line = locked ? 'Today is submitted. Nice work! 🎉' : IDLE_LINES[new Date().getHours() % IDLE_LINES.length];
+    const line = IDLE_LINES[new Date().getHours() % IDLE_LINES.length];
     return (
       <Animated.View
         key="idle"

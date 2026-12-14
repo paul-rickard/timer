@@ -2,7 +2,9 @@ import { Redirect } from 'expo-router';
 import { Tabs } from 'expo-router/tabs';
 import { Text } from 'react-native';
 
-import { useTheme } from '@/hooks/use-theme';
+import { TimerGuardian } from '@/components/timer-guardian';
+import { Colors } from '@/constants/theme';
+import { useTabBarSpooky, useTheme } from '@/hooks/use-theme';
 import { useProfile } from '@/lib/api';
 
 const icon = (emoji: string) =>
@@ -11,7 +13,9 @@ const icon = (emoji: string) =>
   };
 
 export default function TabsLayout() {
-  const t = useTheme();
+  const base = useTheme();
+  // The tab bar haunts along with the Today screen when it shows a past day.
+  const t = useTabBarSpooky() ? Colors.spooky : base;
   const profile = useProfile();
   const isAdmin = profile.data?.is_admin ?? false;
 
@@ -19,17 +23,21 @@ export default function TabsLayout() {
   if (profile.data && !profile.data.role_id) return <Redirect href="/choose-role" />;
 
   return (
-    <Tabs
-      screenOptions={{
-        headerShown: false,
-        tabBarActiveTintColor: t.primary,
-        tabBarInactiveTintColor: t.textSecondary,
-        tabBarStyle: { backgroundColor: t.backgroundElement, borderTopColor: t.border },
-        tabBarLabelStyle: { fontWeight: '700' },
-      }}>
-      <Tabs.Screen name="index" options={{ title: 'Today', tabBarIcon: icon('⏱️') }} />
-      <Tabs.Screen name="history" options={{ title: 'History', tabBarIcon: icon('🗂️') }} />
-      <Tabs.Screen name="team" options={{ title: 'Team', tabBarIcon: icon('👥'), href: isAdmin ? undefined : null }} />
-    </Tabs>
+    <>
+      <Tabs
+        screenOptions={{
+          headerShown: false,
+          tabBarActiveTintColor: t.primary,
+          tabBarInactiveTintColor: t.textSecondary,
+          tabBarStyle: { backgroundColor: t.backgroundElement, borderTopColor: t.border },
+          tabBarLabelStyle: { fontWeight: '700' },
+        }}>
+        <Tabs.Screen name="index" options={{ title: 'Today', tabBarIcon: icon('⏱️') }} />
+        <Tabs.Screen name="history" options={{ title: 'History', tabBarIcon: icon('🗂️') }} />
+        <Tabs.Screen name="team" options={{ title: 'Team', tabBarIcon: icon('👥'), href: isAdmin ? undefined : null }} />
+      </Tabs>
+      {/* Heartbeat, midnight stop and "welcome back" prompt for the running timer. */}
+      <TimerGuardian />
+    </>
   );
 }

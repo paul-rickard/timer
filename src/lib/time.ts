@@ -93,11 +93,11 @@ export function findOverlaps(entries: Pick<TimeEntry, 'id' | 'started_at' | 'end
 const isWeekend = (key: string) => [0, 6].includes(fromDateKey(key).getDay());
 
 /**
- * Consecutive working days (Mon–Fri) submitted, counting back from today.
- * Today doesn't break the streak if it isn't submitted yet.
+ * Consecutive working days (Mon–Fri) with time logged, counting back from today.
+ * Today doesn't break the streak if nothing is logged yet.
  */
-export function submitStreak(submittedDates: string[], today = toDateKey()): number {
-  const set = new Set(submittedDates);
+export function loggedStreak(loggedDates: string[], today = toDateKey()): number {
+  const set = new Set(loggedDates);
   let streak = 0;
   let day = today;
   if (!set.has(day)) day = addDays(day, -1);
@@ -113,10 +113,58 @@ export function submitStreak(submittedDates: string[], today = toDateKey()): num
   return streak;
 }
 
+/** Epoch ms of the local midnight that ends `dateKey`. */
+export function endOfDay(dateKey: string): number {
+  return fromDateKey(addDays(dateKey, 1)).getTime();
+}
+
+/** How long a running timer may go without a heartbeat before we ask (web only). */
+export const IDLE_LIMIT_MS = 5 * 60_000;
+/** Heartbeats within this long before midnight count as "the app was open at midnight". */
+export const MIDNIGHT_GRACE_MS = 3 * 60_000;
+
+export type RunningCheck =
+  | { kind: 'ok' }
+  /** The app was open at midnight: stop at midnight without asking. */
+  | { kind: 'midnight'; stopAt: number }
+  /** Nobody was watching: ask the user when they really stopped. */
+  | { kind: 'ask'; lastSeen: number; latest: number; crossedMidnight: boolean };
+
+/**
+ * Decide what to do with a running timer.
+ * `idleLimitMs` is null where the app can't send heartbeats in the background (native).
+ */
+export function checkRunning(
+  entry: Pick<TimeEntry, 'started_at' | 'work_date' | 'last_seen_at'>,
+  now: number,
+  idleLimitMs: number | null = IDLE_LIMIT_MS,
+): RunningCheck {
+  const started = Date.parse(entry.started_at);
+  const lastSeen = Math.max(started, Date.parse(entry.last_seen_at ?? entry.started_at));
+  const midnight = endOfDay(entry.work_date);
+  if (now >= midnight) {
+    if (lastSeen >= midnight - MIDNIGHT_GRACE_MS) return { kind: 'midnight', stopAt: midnight };
+    return { kind: 'ask', lastSeen, latest: midnight, crossedMidnight: true };
+  }
+  if (idleLimitMs != null && now - lastSeen > idleLimitMs) {
+    return { kind: 'ask', lastSeen, latest: now, crossedMidnight: false };
+  }
+  return { kind: 'ok' };
+}
+
 /** Combine a date key with HH:MM into an ISO timestamp (local time). */
 export function combineDateTime(dateKey: string, hhmm: string): string {
   const [h, m] = hhmm.split(':').map(Number);
   const d = fromDateKey(dateKey);
   d.setHours(h, m, 0, 0);
   return d.toISOString();
+}
+
+/**
+ * End time for an entry on `dateKey`. "00:00" as an end time means the midnight
+ * that closes the day (timers stopped at midnight end there).
+ */
+export function combineEndTime(dateKey: string, hhmm: string): string {
+  if (hhmm === '00:00') return new Date(endOfDay(dateKey)).toISOString();
+  return combineDateTime(dateKey, hhmm);
 }

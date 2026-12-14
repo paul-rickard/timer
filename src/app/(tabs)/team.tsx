@@ -128,17 +128,15 @@ export default function Team() {
       {data &&
         people.map((p) => {
           const mine = data.entries.filter((e) => e.user_id === p.id);
-          const sheets = data.timesheets.filter((s) => s.user_id === p.id);
           const days = new Set(mine.map((e) => e.work_date)).size;
-          const allSubmitted = days > 0 && sheets.length >= days;
-          const status =
-            mine.length === 0
+          const tracking = mine.some((e) => !e.ended_at);
+          const status = tracking
+            ? { label: '● Tracking now', color: t.success, fg: '#fff' }
+            : mine.length === 0
               ? { label: 'No time', color: t.backgroundSelected, fg: t.textSecondary }
-              : allSubmitted
-                ? { label: '✓ Submitted', color: t.success, fg: '#fff' }
-                : mode === 'day'
-                  ? { label: 'Not submitted', color: t.warning, fg: '#fff' }
-                  : { label: `${sheets.length}/${days} submitted`, color: t.warning, fg: '#fff' };
+              : mode === 'week'
+                ? { label: `${days} day${days === 1 ? '' : 's'} logged`, color: t.backgroundSelected, fg: t.text }
+                : null;
           return (
             <Card key={p.id} style={{ gap: Spacing.two }}>
               <View style={styles.personRow}>
@@ -152,11 +150,13 @@ export default function Team() {
                 <Txt variant="heading">{formatDuration(totalSeconds(mine))}</Txt>
               </View>
               <StackBar byTask={secondsByTask(mine)} tasks={taskMap} height={12} />
-              <View style={[styles.badge, { backgroundColor: status.color }]}>
-                <Txt variant="caption" color={status.fg}>
-                  {status.label}
-                </Txt>
-              </View>
+              {status && (
+                <View style={[styles.badge, { backgroundColor: status.color }]}>
+                  <Txt variant="caption" color={status.fg}>
+                    {status.label}
+                  </Txt>
+                </View>
+              )}
             </Card>
           );
         })}

@@ -25,13 +25,8 @@ export type TimeEntry = {
   started_at: string; // ISO timestamp
   ended_at: string | null;
   note: string | null;
-};
-
-export type Timesheet = {
-  user_id: string;
-  work_date: string;
-  submitted_at: string;
-  total_seconds: number;
+  /** Last heartbeat from an open app while this timer ran. */
+  last_seen_at?: string;
 };
 
 export type Profile = {

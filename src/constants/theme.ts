@@ -29,6 +29,20 @@ export const Colors = {
     danger: '#FF6FB1',
     warning: '#FF9F7F',
   },
+  /** Used while looking at a past day: haunted purple with pumpkin accents. */
+  spooky: {
+    text: '#F4EAFF',
+    textSecondary: '#B9A3DB',
+    background: '#110A1C',
+    backgroundElement: '#1D1230',
+    backgroundSelected: '#2D1B47',
+    border: '#3B2560',
+    primary: '#FF7A1A',
+    primaryText: '#1A0F00',
+    success: '#8CF25C',
+    danger: '#FF4D6D',
+    warning: '#FFB347',
+  },
 } as const;
 
 export type ThemeColors = { [K in keyof typeof Colors.light]: string };

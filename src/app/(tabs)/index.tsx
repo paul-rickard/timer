@@ -1,7 +1,10 @@
-import { useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { DayBody, DaySubmit, useDayLock } from '@/components/day-panel';
+import { DayBody, DayFooter } from '@/components/day-panel';
+import { DayNav } from '@/components/day-nav';
+import { PastDayHero } from '@/components/past-day-hero';
 import { TaskInfoSheet } from '@/components/task-info-sheet';
 import { TaskTile } from '@/components/task-tile';
 import { TimerHero } from '@/components/timer-hero';
@@ -9,21 +12,24 @@ import { ErrorNote, Loading, Screen, Txt } from '@/components/ui';
 import { roleEmoji } from '@/constants/roles';
 import { Radius, Spacing } from '@/constants/theme';
 import { useNow } from '@/hooks/use-now';
-import { useTheme } from '@/hooks/use-theme';
+import { setTabBarSpooky, SpookyContext, useTheme } from '@/hooks/use-theme';
 import {
   useAllTaskTypes,
   useDayEntries,
   useProfile,
+  useRecentEntries,
   useRoles,
   useRunningEntry,
   useStopTask,
   useSwitchTask,
   useTaskTypes,
 } from '@/lib/api';
-import { light, tap, warn } from '@/lib/haptics';
 import { notify } from '@/lib/confirm';
-import { formatDayLabel, secondsByTask, toDateKey } from '@/lib/time';
+import { light, tap, warn } from '@/lib/haptics';
+import { addDays, fromDateKey, loggedStreak, secondsByTask, toDateKey, totalSeconds } from '@/lib/time';
 import type { TaskType } from '@/lib/types';
+
+const isDateKey = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
 function greeting(hour: number) {
   if (hour < 12) return 'Good morning';
@@ -31,19 +37,55 @@ function greeting(hour: number) {
   return 'Good evening';
 }
 
-export default function Today() {
+/** Today by default; `/?date=YYYY-MM-DD` shows (and edits) a past day in spooky mode. */
+export default function TodayRoute() {
+  const params = useLocalSearchParams<{ date?: string }>();
+  const now = useNow(true);
+  const today = toDateKey(new Date(now));
+  const date = isDateKey(params.date) && params.date < today ? params.date : today;
+  const past = date !== today;
+
+  useFocusEffect(
+    useCallback(() => {
+      setTabBarSpooky(past);
+      return () => setTabBarSpooky(false);
+    }, [past]),
+  );
+
+  const goTo = (key: string) => {
+    light();
+    router.setParams({ date: key >= today ? undefined : key });
+  };
+
+  return (
+    <SpookyContext value={past}>
+      <DayScreen date={date} today={today} now={now} past={past} goTo={goTo} />
+    </SpookyContext>
+  );
+}
+
+function DayScreen({
+  date,
+  today,
+  now,
+  past,
+  goTo,
+}: {
+  date: string;
+  today: string;
+  now: number;
+  past: boolean;
+  goTo: (key: string) => void;
+}) {
   const t = useTheme();
   const tasks = useTaskTypes();
   const allTasks = useAllTaskTypes();
   const running = useRunningEntry();
   const profile = useProfile();
   const roles = useRoles();
+  const recent = useRecentEntries();
+  const entries = useDayEntries(date);
   const [info, setInfo] = useState<{ title: string; tasks: TaskType[] } | null>(null);
-
-  const now = useNow(true);
-  const today = toDateKey(new Date(now));
-  const entries = useDayEntries(today);
-  const { locked, streak } = useDayLock(today);
 
   const switchTask = useSwitchTask();
   const stopTask = useStopTask();
@@ -55,7 +97,9 @@ export default function Today() {
   const runningTask = runningEntry ? taskMap.get(runningEntry.task_type_id) : undefined;
   const dayEntries = entries.data ?? [];
   const byTask = secondsByTask(dayEntries, now);
+  const total = totalSeconds(dayEntries, now);
   const runningSeconds = runningEntry ? Math.max(0, Math.floor((now - Date.parse(runningEntry.started_at)) / 1000)) : 0;
+  const streak = loggedStreak([...new Set((recent.data ?? []).map((e) => e.work_date))], today);
 
   const onError = (e: unknown) => {
     warn();
@@ -64,6 +108,10 @@ export default function Today() {
 
   const onTile = (taskId: string) => {
     tap();
+    if (past) {
+      router.push({ pathname: '/entry/[id]', params: { id: 'new', date, task: taskId } });
+      return;
+    }
     if (runningEntry?.task_type_id === taskId) stopTask.mutate(undefined, { onError });
     else switchTask.mutate(taskId, { onError });
   };
@@ -75,32 +123,36 @@ export default function Today() {
 
   const name = profile.data?.display_name;
   const role = roles.data?.find((r) => r.id === profile.data?.role_id);
+  const weekday = fromDateKey(date).toLocaleDateString(undefined, { weekday: 'long' });
 
   return (
-    <Screen footer={<DaySubmit date={today} entries={dayEntries} now={now} locked={locked} streak={streak} />}>
+    <Screen footer={<DayFooter total={total} past={past} onToday={() => goTo(today)} />}>
       <View style={styles.header}>
         <View style={{ flex: 1 }}>
           <Txt variant="caption" muted>
-            {formatDayLabel(today)} · {new Date(now).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}
+            {past
+              ? '👻 Editing the past'
+              : fromDateKey(date).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}
           </Txt>
           <Txt variant="title">
-            {greeting(new Date(now).getHours())}
-            {name ? `, ${name}` : ''} 👋
+            {past ? `Spooky ${weekday} 🎃` : `${greeting(new Date(now).getHours())}${name ? `, ${name}` : ''} 👋`}
           </Txt>
         </View>
-        {streak > 0 && (
+      </View>
+
+      <View style={styles.navRow}>
+        <DayNav date={date} today={today} onChange={(dir) => goTo(addDays(date, dir))} />
+        {!past && streak > 0 && (
           <View style={[styles.streak, { backgroundColor: t.backgroundSelected }]}>
             <Txt variant="bodyBold">🔥 {streak}</Txt>
           </View>
         )}
       </View>
 
-      <TimerHero running={runningEntry} task={runningTask} now={now} onStop={onStop} locked={locked} />
-
-      {runningEntry && runningEntry.work_date !== today && (
-        <Txt variant="small" color={t.warning}>
-          ⏰ This timer started on {formatDayLabel(runningEntry.work_date, today)}. Stop it, then fix the end time in History.
-        </Txt>
+      {past ? (
+        <PastDayHero date={date} />
+      ) : (
+        <TimerHero running={runningEntry} task={runningTask} now={now} onStop={onStop} />
       )}
 
       <ErrorNote error={tasks.error ?? entries.error ?? running.error} />
@@ -128,10 +180,9 @@ export default function Today() {
           <TaskTile
             key={task.id}
             task={task}
-            running={runningEntry?.task_type_id === task.id}
+            running={!past && runningEntry?.task_type_id === task.id}
             runningSeconds={runningSeconds}
             todaySeconds={byTask.get(task.id) ?? 0}
-            disabled={locked}
             onPress={() => onTile(task.id)}
             onLongPress={() => {
               light();
@@ -143,11 +194,11 @@ export default function Today() {
       </View>
       {(tasks.data?.length ?? 0) > 0 && (
         <Txt variant="caption" muted style={{ textAlign: 'center', textTransform: 'none' }}>
-          Tip: press and hold a tile to see what belongs in it
+          {past ? 'Tap a tile to add time to this day 🕸️' : 'Tip: press and hold a tile to see what belongs in it'}
         </Txt>
       )}
 
-      <DayBody date={today} entries={dayEntries} tasks={taskMap} now={now} locked={locked} />
+      <DayBody date={date} entries={dayEntries} tasks={taskMap} now={now} />
       <TaskInfoSheet title={info?.title ?? ''} tasks={info?.tasks ?? null} onClose={() => setInfo(null)} />
     </Screen>
   );
@@ -155,6 +206,7 @@ export default function Today() {
 
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
+  navRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two },
   streak: { paddingVertical: Spacing.two, paddingHorizontal: Spacing.three, borderRadius: 999 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   roleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.two },

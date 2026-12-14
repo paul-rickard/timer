@@ -1,92 +1,89 @@
-import { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 
-import { useMyTimesheets, useSubmitDay } from '@/lib/api';
-import { confirm, notify } from '@/lib/confirm';
-import { success, warn } from '@/lib/haptics';
-import { formatDayLabel, formatDuration, secondsByTask, submitStreak, totalSeconds } from '@/lib/time';
+import { MaxContentWidth, Radius, Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+import { formatDuration, secondsByTask, totalSeconds } from '@/lib/time';
 import type { TaskType, TimeEntry } from '@/lib/types';
 
-import { Celebration } from './celebration';
 import { DayRing } from './day-ring';
-import { SubmitBar } from './submit-bar';
 import { Timeline } from './timeline';
-import { Card } from './ui';
+import { Button, Card, Txt } from './ui';
 
-/** Shared model for a single day (used by Today and the history day view). */
-export function useDayLock(date: string) {
-  const timesheets = useMyTimesheets();
-  const locked = Boolean(timesheets.data?.some((t) => t.work_date === date));
-  const streak = submitStreak((timesheets.data ?? []).map((t) => t.work_date));
-  return { locked, streak, timesheets };
-}
-
+/** Ring + timeline for one day. */
 export function DayBody({
   date,
   entries,
   tasks,
   now,
-  locked,
 }: {
   date: string;
   entries: TimeEntry[];
   tasks: Map<string, TaskType>;
   now: number;
-  locked: boolean;
 }) {
   return (
     <>
       <Card>
         <DayRing byTask={secondsByTask(entries, now)} tasks={tasks} total={totalSeconds(entries, now)} />
       </Card>
-      <Timeline entries={entries} tasks={tasks} now={now} locked={locked} date={date} />
+      <Timeline entries={entries} tasks={tasks} now={now} date={date} />
     </>
   );
 }
 
-export function DaySubmit({
-  date,
-  entries,
-  now,
-  locked,
-  streak,
-}: {
-  date: string;
-  entries: TimeEntry[];
-  now: number;
-  locked: boolean;
-  streak: number;
-}) {
-  const submit = useSubmitDay();
-  const [celebrate, setCelebrate] = useState<{ total: number } | null>(null);
-  const total = totalSeconds(entries, now);
-  const running = entries.some((e) => !e.ended_at);
-
-  const onSubmit = async () => {
-    const ok = await confirm(
-      `Submit ${formatDayLabel(date).toLowerCase() === 'today' ? 'today' : formatDayLabel(date)}?`,
-      `${formatDuration(total)} across ${entries.length} entr${entries.length === 1 ? 'y' : 'ies'}. You won’t be able to edit this day afterwards.`,
-      'Submit',
-    );
-    if (!ok) return;
-    try {
-      await submit.mutateAsync(date);
-      success();
-      setCelebrate({ total });
-    } catch (e) {
-      warn();
-      notify('Couldn’t submit', e instanceof Error ? e.message : String(e));
-    }
-  };
-
+/** Floating footer: the day's total, plus "saved" (today) or a way back to today (past days). */
+export function DayFooter({ total, past, onToday }: { total: number; past: boolean; onToday: () => void }) {
+  const t = useTheme();
   return (
-    <>
-      <SubmitBar total={total} locked={locked} running={running} onSubmit={onSubmit} loading={submit.isPending} />
-      <Celebration
-        visible={celebrate != null}
-        totalSeconds={celebrate?.total ?? 0}
-        streak={streak}
-        onClose={() => setCelebrate(null)}
-      />
-    </>
+    <View style={styles.outer} pointerEvents="box-none">
+      <View style={[styles.bar, { backgroundColor: t.backgroundElement, borderColor: t.border }]}>
+        <View style={{ flex: 1 }}>
+          <Txt variant="caption" muted>
+            {past ? 'Day total' : 'Today so far'}
+          </Txt>
+          <Txt variant="heading" testID="footer-total">
+            {formatDuration(total)}
+          </Txt>
+        </View>
+        {past ? (
+          <Button testID="back-to-today" label="Back to today" icon="⏩" onPress={onToday} />
+        ) : (
+          <View style={[styles.saved, { backgroundColor: t.backgroundSelected }]} testID="autosaved">
+            <Txt variant="small" muted>
+              ☁️ Saved automatically
+            </Txt>
+          </View>
+        )}
+      </View>
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  outer: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    alignItems: 'center',
+    paddingHorizontal: Spacing.three,
+    paddingBottom: Spacing.three,
+  },
+  bar: {
+    width: '100%',
+    maxWidth: MaxContentWidth,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.three,
+    padding: Spacing.two,
+    paddingLeft: Spacing.four,
+    borderRadius: Radius.pill,
+    borderWidth: 1,
+    shadowColor: '#000',
+    shadowOpacity: 0.12,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 6,
+  },
+  saved: { paddingVertical: Spacing.three, paddingHorizontal: Spacing.three, borderRadius: Radius.pill },
+});

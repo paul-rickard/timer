@@ -4,7 +4,7 @@ import { useUserId } from '@/providers/auth';
 
 import { supabase } from './supabase';
 import { addDays, toDateKey } from './time';
-import type { Profile, Role, TaskType, TimeEntry, Timesheet } from './types';
+import type { Profile, Role, TaskType, TimeEntry } from './types';
 
 // Note: admins can read everyone's rows, so "my" queries always filter by user_id.
 
@@ -15,9 +15,11 @@ const keys = {
   day: (uid: string, date: string) => ['entries', uid, date] as const,
   running: (uid: string) => ['entries', uid, 'running'] as const,
   recent: (uid: string) => ['entries', uid, 'recent'] as const,
-  timesheets: (uid: string) => ['timesheets', uid] as const,
   team: (from: string, to: string) => ['team', from, to] as const,
 };
+
+/** Cache key of my running entry (the timer guardian reads it between renders). */
+export const runningEntryKey = keys.running;
 
 function unwrap<T>({ data, error }: { data: T | null; error: { message: string } | null }): T {
   if (error) throw new Error(error.message);
@@ -105,17 +107,6 @@ export function useRecentEntries() {
   });
 }
 
-export function useMyTimesheets() {
-  const uid = useUserId();
-  return useQuery({
-    queryKey: keys.timesheets(uid),
-    queryFn: async () =>
-      unwrap<Timesheet[]>(
-        await supabase.from('timesheets').select('*').eq('user_id', uid).order('work_date', { ascending: false }).limit(400),
-      ),
-  });
-}
-
 export function useSetRole() {
   const qc = useQueryClient();
   const uid = useUserId();
@@ -133,7 +124,6 @@ function useInvalidateMine() {
   return () =>
     Promise.all([
       qc.invalidateQueries({ queryKey: ['entries', uid] }),
-      qc.invalidateQueries({ queryKey: keys.timesheets(uid) }),
       qc.invalidateQueries({ queryKey: ['team'] }),
     ]);
 }
@@ -157,6 +147,7 @@ export function useSwitchTask() {
         started_at: new Date().toISOString(),
         ended_at: null,
         note: null,
+        last_seen_at: new Date().toISOString(),
       });
       return { prev };
     },
@@ -165,12 +156,13 @@ export function useSwitchTask() {
   });
 }
 
+/** Stop the running timer now, or at `at` (ISO) e.g. midnight or "when I actually stopped". */
 export function useStopTask() {
   const invalidate = useInvalidateMine();
   const qc = useQueryClient();
   const uid = useUserId();
   return useMutation({
-    mutationFn: async () => unwrap(await supabase.rpc('stop_task')),
+    mutationFn: async (at?: string) => unwrap(await supabase.rpc('stop_task', at ? { p_at: at } : {})),
     onMutate: async () => {
       await qc.cancelQueries({ queryKey: keys.running(uid) });
       const prev = qc.getQueryData<TimeEntry | null>(keys.running(uid));
@@ -210,12 +202,19 @@ export function useDeleteEntry() {
   });
 }
 
-export function useSubmitDay() {
-  const invalidate = useInvalidateMine();
-  return useMutation({
-    mutationFn: async (date: string) => unwrap<Timesheet>(await supabase.rpc('submit_timesheet', { p_work_date: date })),
-    onSettled: invalidate,
-  });
+/** Tell the server an open app is still watching the running timer. */
+export function useHeartbeat() {
+  const qc = useQueryClient();
+  const uid = useUserId();
+  return async () => {
+    const { data, error } = await supabase.rpc('heartbeat');
+    if (error) throw new Error(error.message);
+    const entry = (data as TimeEntry | null) ?? null;
+    // An empty result means nothing is running any more (stopped elsewhere).
+    if (!entry?.id) qc.setQueryData(keys.running(uid), null);
+    else qc.setQueryData(keys.running(uid), entry);
+    return entry;
+  };
 }
 
 export function useEntry(id: string | undefined) {
@@ -228,23 +227,18 @@ export function useEntry(id: string | undefined) {
 
 // ---- Admin --------------------------------------------------------------
 
-export type TeamData = { profiles: Profile[]; entries: TimeEntry[]; timesheets: Timesheet[] };
+export type TeamData = { profiles: Profile[]; entries: TimeEntry[] };
 
 export function useTeam(from: string, to: string, enabled: boolean) {
   return useQuery({
     queryKey: keys.team(from, to),
     enabled,
     queryFn: async (): Promise<TeamData> => {
-      const [profiles, entries, timesheets] = await Promise.all([
+      const [profiles, entries] = await Promise.all([
         supabase.from('profiles').select('*').order('display_name'),
         supabase.from('time_entries').select('*').gte('work_date', from).lte('work_date', to).order('started_at'),
-        supabase.from('timesheets').select('*').gte('work_date', from).lte('work_date', to),
       ]);
-      return {
-        profiles: unwrap<Profile[]>(profiles),
-        entries: unwrap<TimeEntry[]>(entries),
-        timesheets: unwrap<Timesheet[]>(timesheets),
-      };
+      return { profiles: unwrap<Profile[]>(profiles), entries: unwrap<TimeEntry[]>(entries) };
     },
   });
 }

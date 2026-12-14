@@ -4,12 +4,16 @@ A playful time-tracking app for work tasks. It runs on **iPhone** (distributed v
 
 - **One tap does it all.** Tap a task tile to start it. Tap another to switch (the first one stops automatically). Tap the running one, or **Stop**, to pause.
 - **Your day, in colour.** A live ring and timeline show where the time went. Tap any entry to fix its times, change its task or add a note, or use **＋ Add time** for things you forgot to track.
-- **Submit the day.** 🚀 shows a summary and fires confetti, then locks the day. Your 🔥 streak counts consecutive working days you've submitted.
-- **Team view (admins).** See everyone's totals and submission status by day or week, then **Export CSV**.
+- **Saves itself.** Every tap goes straight to the server. There's nothing to submit. Your 🔥 streak counts consecutive working days with time logged.
+- **Fix the past.** Use ‹ › (or tap a day in History) to go back. The app turns spooky 👻 while you edit a past day; **Back to today** returns you.
+- **Midnight stops the clock.** A timer running at midnight stops at 00:00.
+- **Closed the app with a timer running?** The app sends a heartbeat every minute. If the browser was closed or you were signed out, you'll be asked when you actually stopped before anything is saved. (iPhone: only when a timer is left running past midnight, since apps can't heartbeat in the background.)
+- **Team view (admins).** See everyone's totals by day or week, who's tracking right now, then **Export CSV**.
 
 <p>
   <img src="docs/screenshots/03-today-running.png" width="200" />
-  <img src="docs/screenshots/06-celebration.png" width="200" />
+  <img src="docs/screenshots/past-day-spooky.png" width="200" />
+  <img src="docs/screenshots/welcome-back.png" width="200" />
   <img src="docs/screenshots/07-history.png" width="200" />
   <img src="docs/screenshots/09-team.png" width="200" />
 </p>
@@ -27,7 +31,7 @@ Timers live in the database (`started_at`), so they keep running if you close th
 
 ```
 src/app/            screens (expo-router): (tabs)/index · history · team, entry/[id], day/[date], sign-in
-src/components/     TaskTile, TimerHero, DayRing, Timeline, SubmitBar, Celebration…
+src/components/     TaskTile, TimerHero, PastDayHero, DayRing, Timeline, TimerGuardian…
 src/lib/            supabase client, data hooks (api.ts), time math, CSV
 supabase/           SQL migration + RLS tests
 ```
@@ -98,5 +102,4 @@ Deploy `dist/` to any static host (Netlify, Vercel, Cloudflare Pages, or `npx ea
 ## Notes
 
 - **Who can sign up?** By default anyone with the app can create an account. To make it invite-only, turn off **Authentication → Sign In / Providers → Allow new users to sign up**, then add people under **Authentication → Users → Add user**.
-- **Unlocking a submitted day:** delete that row from the `timesheets` table in Supabase.
 - **Free tier:** Supabase's built-in email sender is rate-limited (a few emails per hour). For more than a handful of testers, add custom SMTP under **Authentication → Emails**, e.g. Resend or Postmark free tiers. Free projects pause after a week of inactivity.

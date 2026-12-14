@@ -26,22 +26,47 @@ do $$ begin
   assert (select count(*) from public.time_entries where ended_at is null) = 1, 'one running';
 end $$;
 
-select pg_temp.expect_error($q$ select public.submit_timesheet('2026-12-14') $q$, 'submit while running');
-select public.stop_task();
--- backdate so durations are non-trivial
-update public.time_entries set started_at = started_at - interval '1 hour', ended_at = ended_at - interval '30 minutes';
-select public.submit_timesheet('2026-12-14');
-select pg_temp.expect_error($q$ select public.submit_timesheet('2026-12-14') $q$, 'double submit');
-
--- Locked day: edits silently match zero rows, inserts are rejected
-update public.time_entries set note = 'sneaky' where work_date = '2026-12-14';
-delete from public.time_entries where work_date = '2026-12-14';
+-- Heartbeat touches the running entry only
+update public.time_entries set last_seen_at = now() - interval '2 hours';
+select public.heartbeat();
 do $$ begin
-  assert (select count(*) from public.time_entries where note = 'sneaky') = 0, 'locked update blocked';
-  assert (select count(*) from public.time_entries) = 2, 'locked delete blocked';
+  assert (select last_seen_at > now() - interval '1 minute' from public.time_entries where ended_at is null), 'heartbeat refreshed running';
+  assert (select count(*) from public.time_entries where last_seen_at < now() - interval '1 hour') = 1, 'finished entry untouched';
 end $$;
-select pg_temp.expect_error($q$ insert into public.time_entries (task_type_id, work_date, started_at, ended_at)
-  values ((select id from public.task_types limit 1), '2026-12-14', now() - interval '1 hour', now()) $q$, 'insert on locked day');
+
+-- stop_task(p_at): stop at a past time, clamped to start+1s and to now
+update public.time_entries set started_at = now() - interval '3 hours' where ended_at is null;
+select public.stop_task(now() - interval '1 hour');
+do $$ begin
+  assert (select count(*) from public.time_entries where ended_at is null) = 0, 'stopped';
+  assert (select ended_at < now() - interval '59 minutes' from public.time_entries where started_at < now() - interval '2 hours'), 'stopped at requested time';
+end $$;
+select public.switch_task((select id from public.task_types where name = 'Meeting' limit 1), '2026-12-14');
+update public.time_entries set note = 'tmp' where ended_at is null;
+select public.stop_task(now() + interval '5 hours');
+do $$ begin
+  assert (select max(ended_at) <= now() + interval '2 seconds' from public.time_entries), 'future stop clamped to now';
+end $$;
+select public.switch_task((select id from public.task_types where name = 'Meeting' limit 1), '2026-12-14');
+update public.time_entries set note = 'tmp' where ended_at is null;
+select public.stop_task(now() - interval '10 days');
+do $$ begin
+  assert (select count(*) from public.time_entries where ended_at <= started_at) = 0, 'stop before start clamped';
+end $$;
+select public.stop_task();
+delete from public.time_entries where note = 'tmp';
+
+-- No submitting any more: past days stay editable
+insert into public.time_entries (task_type_id, work_date, started_at, ended_at)
+  values ((select id from public.task_types limit 1), '2026-12-01', '2026-12-01T09:00:00Z', '2026-12-01T10:00:00Z');
+update public.time_entries set note = 'fixed later' where work_date = '2026-12-01';
+do $$ begin
+  assert (select note from public.time_entries where work_date = '2026-12-01') = 'fixed later', 'past day editable';
+end $$;
+delete from public.time_entries where work_date = '2026-12-01';
+do $$ begin
+  assert (select count(*) from public.time_entries) = 2, 'past day deletable';
+end $$;
 select pg_temp.expect_error($q$ update public.profiles set is_admin = true $q$, 'self-promote to admin');
 select pg_temp.expect_error($q$ insert into public.timesheets (user_id, work_date) values (auth.uid(), '2026-12-15') $q$, 'direct timesheet insert');
 
@@ -61,10 +86,13 @@ select pg_temp.expect_error($q$ insert into public.roles (name) values ('Hacker'
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
 do $$ begin
   assert (select count(*) from public.time_entries) = 0, 'bob sees no entries';
-  assert (select count(*) from public.timesheets) = 0, 'bob sees no timesheets';
   assert (select count(*) from public.profiles) = 1, 'bob sees only own profile';
   assert (select role_id from public.profiles) is null, 'alice could not change bob''s role';
 end $$;
+select public.heartbeat();
+select public.stop_task();
+update public.time_entries set note = 'bob was here';
+delete from public.time_entries;
 select pg_temp.expect_error($q$ insert into public.time_entries (user_id, task_type_id, work_date)
   values ('00000000-0000-0000-0000-00000000000a', (select id from public.task_types limit 1), '2026-12-15') $q$, 'insert as other user');
 
@@ -72,17 +100,18 @@ select pg_temp.expect_error($q$ insert into public.time_entries (user_id, task_t
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000c', false);
 do $$ begin
   assert (select count(*) from public.time_entries) = 2, 'admin sees entries';
-  assert (select count(*) from public.timesheets) = 1, 'admin sees timesheets';
+  assert (select count(*) from public.time_entries where note = 'bob was here') = 0, 'bob could not edit alice';
+  assert (select count(*) from public.time_entries where ended_at is not null) = 2, 'bob could not stop alice';
   assert (select count(*) from public.profiles) = 3, 'admin sees profiles';
-  assert (select total_seconds from public.timesheets) > 0, 'total recorded';
 end $$;
 reset role;
 \echo 'AUTHENTICATED TESTS PASSED'
 
 -- ---- Anonymous callers can't use RPCs or helpers -------------------------
 set role anon;
-select pg_temp.expect_error($q$ select public.submit_timesheet('2026-12-14') $q$, 'anon submit');
+select pg_temp.expect_error($q$ select public.heartbeat() $q$, 'anon heartbeat');
+select pg_temp.expect_error($q$ select public.stop_task() $q$, 'anon stop');
 select pg_temp.expect_error($q$ select public.handle_new_user() $q$, 'anon trigger fn');
-select pg_temp.expect_error($q$ select private.is_day_locked('00000000-0000-0000-0000-00000000000a', '2026-12-14') $q$, 'anon helper');
+select pg_temp.expect_error($q$ select private.is_admin() $q$, 'anon helper');
 reset role;
 \echo 'ANON TESTS PASSED'
