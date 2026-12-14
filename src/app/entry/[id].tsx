@@ -1,0 +1,192 @@
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
+import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+
+import { TimeField } from '@/components/time-field';
+import { Button, Card, ErrorNote, Loading, Screen, Txt } from '@/components/ui';
+import { Fonts, Radius, readableOn, Spacing, withAlpha } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+import { useDeleteEntry, useEntry, useSaveEntry, useTaskTypes } from '@/lib/api';
+import { confirm } from '@/lib/confirm';
+import { light, success, warn } from '@/lib/haptics';
+import { combineDateTime, formatDayLabel, formatDuration, formatTimeOfDay, toDateKey } from '@/lib/time';
+
+function nowHHMM(offsetMin = 0) {
+  const d = new Date(Date.now() + offsetMin * 60_000);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+export default function EntryEditor() {
+  const params = useLocalSearchParams<{ id: string; date?: string }>();
+  const isNew = params.id === 'new';
+  const entry = useEntry(isNew ? undefined : params.id);
+  const tasks = useTaskTypes();
+
+  if ((!isNew && entry.isLoading) || tasks.isLoading) return <Loading />;
+
+  const e = entry.data;
+  return (
+    <EntryForm
+      key={e?.id ?? 'new'}
+      id={isNew ? undefined : params.id}
+      date={e?.work_date ?? params.date ?? toDateKey()}
+      initial={{
+        taskId: e?.task_type_id ?? tasks.data?.[0]?.id ?? null,
+        start: e ? formatTimeOfDay(e.started_at) : nowHHMM(-30),
+        end: e?.ended_at ? formatTimeOfDay(e.ended_at) : nowHHMM(),
+        note: e?.note ?? '',
+      }}
+      loadError={entry.error ?? tasks.error}
+    />
+  );
+}
+
+function EntryForm({
+  id,
+  date,
+  initial,
+  loadError,
+}: {
+  id: string | undefined;
+  date: string;
+  initial: { taskId: string | null; start: string; end: string; note: string };
+  loadError: unknown;
+}) {
+  const t = useTheme();
+  const isNew = !id;
+  const tasks = useTaskTypes();
+  const save = useSaveEntry();
+  const del = useDeleteEntry();
+
+  const [taskId, setTaskId] = useState(initial.taskId);
+  const [start, setStart] = useState(initial.start);
+  const [end, setEnd] = useState(initial.end);
+  const [note, setNote] = useState(initial.note);
+  const [error, setError] = useState<string | null>(null);
+
+  const startIso = combineDateTime(date, start);
+  const endIso = combineDateTime(date, end);
+  const seconds = (Date.parse(endIso) - Date.parse(startIso)) / 1000;
+
+  const onSave = async () => {
+    setError(null);
+    if (!taskId) return setError('Pick a task');
+    if (seconds <= 0) return setError('End time must be after start time');
+    if (Date.parse(endIso) > Date.now() + 60_000) return setError('End time can’t be in the future');
+    try {
+      await save.mutateAsync({
+        id,
+        task_type_id: taskId,
+        work_date: date,
+        started_at: startIso,
+        ended_at: endIso,
+        note: note.trim() || null,
+      });
+      success();
+      router.back();
+    } catch (e) {
+      warn();
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const onDelete = async () => {
+    if (!(await confirm('Delete this entry?', 'This can’t be undone.', 'Delete', true))) return;
+    try {
+      await del.mutateAsync(id!);
+      router.back();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const taskList = tasks.data ?? [];
+
+  return (
+    <Screen>
+      <Stack.Screen options={{ title: isNew ? 'Add time' : 'Edit time' }} />
+      <Txt variant="caption" muted>
+        {formatDayLabel(date)}
+      </Txt>
+
+      <Txt variant="heading">Task</Txt>
+      <View style={styles.chips}>
+        {taskList.map((task) => {
+          const selected = task.id === taskId;
+          return (
+            <Pressable
+              key={task.id}
+              testID={`pick-${task.name}`}
+              onPress={() => {
+                light();
+                setTaskId(task.id);
+              }}
+              style={[
+                styles.chip,
+                {
+                  backgroundColor: selected ? task.color : withAlpha(task.color, 0.14),
+                  borderColor: selected ? task.color : 'transparent',
+                },
+              ]}>
+              <Txt variant="small" color={selected ? readableOn(task.color) : t.text}>
+                {task.emoji} {task.name}
+              </Txt>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      <Card style={styles.times}>
+        <View style={styles.timeCol}>
+          <Txt variant="caption" muted>
+            Start
+          </Txt>
+          <TimeField value={start} onChange={setStart} testID="start-time" />
+        </View>
+        <Txt variant="heading" muted>
+          →
+        </Txt>
+        <View style={styles.timeCol}>
+          <Txt variant="caption" muted>
+            End
+          </Txt>
+          <TimeField value={end} onChange={setEnd} testID="end-time" />
+        </View>
+        <View style={[styles.timeCol, { alignItems: 'flex-end', flex: 1 }]}>
+          <Txt variant="caption" muted>
+            Duration
+          </Txt>
+          <Txt variant="heading" color={seconds > 0 ? t.text : t.danger}>
+            {seconds > 0 ? formatDuration(seconds) : '—'}
+          </Txt>
+        </View>
+      </Card>
+
+      <Txt variant="heading">Note</Txt>
+      <TextInput
+        testID="note-input"
+        value={note}
+        onChangeText={setNote}
+        placeholder="Optional: what were you working on?"
+        placeholderTextColor={t.textSecondary}
+        multiline
+        style={[
+          styles.note,
+          { backgroundColor: t.backgroundElement, borderColor: t.border, color: t.text, fontFamily: Fonts.rounded },
+        ]}
+      />
+
+      <ErrorNote error={error ?? loadError} />
+      <Button label={isNew ? 'Add entry' : 'Save changes'} icon="💾" onPress={onSave} loading={save.isPending} testID="save-entry" />
+      {!isNew && <Button label="Delete entry" kind="ghost" onPress={onDelete} loading={del.isPending} testID="delete-entry" />}
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  chip: { paddingVertical: Spacing.two + 2, paddingHorizontal: Spacing.three, borderRadius: Radius.pill, borderWidth: 2 },
+  times: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, flexWrap: 'wrap' },
+  timeCol: { gap: Spacing.one },
+  note: { minHeight: 90, borderRadius: Radius.md, borderWidth: 1, padding: Spacing.three, fontSize: 16, textAlignVertical: 'top' },
+});
