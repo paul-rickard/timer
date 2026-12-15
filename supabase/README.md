@@ -33,7 +33,18 @@ Row Level Security rules:
 - Admins can read everything.
 - Anyone signed in can send feedback and see what they sent. Only admins see everyone's, mark it done or delete it. Nobody can edit a message after sending.
 
-## Email one-time codes
+## PIN sign-in
+
+After the first emailed sign-in, everyone chooses a 4–6 digit PIN (existing users are asked once, next time they open the app).
+
+- PINs are bcrypt hashes in `private.pins`, which the API can't read at all.
+- `set_pin(p_pin)` / `has_pin()`: signed-in users, own PIN only. Weak PINs (repeats, runs like 1234) are refused.
+- `check_pin(p_email, p_pin)`: service role only, called by the `pin-login` Edge Function. 5 wrong in a row locks for 15 minutes; 10 wrong deletes the PIN. Unknown emails and accounts without a PIN look the same as a wrong PIN.
+- On a correct PIN the function makes a one-time magic-link token (no email is sent) and the app exchanges it for a normal session.
+- Redeploy the function from `functions/pin-login/index.ts` with **Verify JWT off** (callers aren't signed in yet).
+- To clear someone's PIN by hand (they then sign in by email and choose a new one): `delete from private.pins where user_id = '…';`
+
+## Email one-time codes (optional, needs custom SMTP)
 
 **Authentication → Emails → Magic Link** template: make sure the body includes the code, e.g.
 

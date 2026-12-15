@@ -5,7 +5,8 @@ import { Text } from 'react-native';
 import { TimerGuardian } from '@/components/timer-guardian';
 import { Colors } from '@/constants/theme';
 import { useTabBarSpooky, useTheme } from '@/hooks/use-theme';
-import { useHasReports, useProfile } from '@/lib/api';
+import { useHasPin, useHasReports, useProfile } from '@/lib/api';
+import { usePinResetFlag } from '@/lib/pin-reset';
 
 const icon = (emoji: string) =>
   function TabIcon({ focused }: { focused: boolean }) {
@@ -22,8 +23,14 @@ export default function TabsLayout() {
   const hasReports = useHasReports().data ?? false;
   const showTeam = isAdmin || hasReports;
 
+  const hasPin = useHasPin();
+  const pinReset = usePinResetFlag();
+
   // First sign-in: pick a role before anything else.
   if (profile.data && !profile.data.role_id) return <Redirect href="/choose-role" />;
+  // Everyone needs a PIN (existing users get asked once); and a new one after "forgot my PIN".
+  if (hasPin.data === false) return <Redirect href="/set-pin" />;
+  if (pinReset.data) return <Redirect href={{ pathname: '/set-pin', params: { mode: 'reset' } }} />;
 
   return (
     <>

@@ -18,6 +18,7 @@ const keys = {
   team: (from: string, to: string) => ['team', from, to] as const,
   myFeedback: (uid: string) => ['feedback', 'mine', uid] as const,
   inbox: ['feedback', 'inbox'] as const,
+  hasPin: (uid: string) => ['pin', uid] as const,
 };
 
 /** Cache key of my running entry (the timer guardian reads it between renders). */
@@ -369,5 +370,26 @@ export function useDeleteFeedback() {
   return useMutation({
     mutationFn: async (id: string) => unwrap(await supabase.from('feedback').delete().eq('id', id)),
     onSettled: () => qc.invalidateQueries({ queryKey: ['feedback'] }),
+  });
+}
+
+// ---- PIN ----------------------------------------------------------------
+
+export function useHasPin() {
+  const uid = useUserId();
+  return useQuery({
+    queryKey: keys.hasPin(uid),
+    queryFn: async () => unwrap<boolean>(await supabase.rpc('has_pin')),
+    staleTime: 5 * 60_000,
+  });
+}
+
+/** Set or change my PIN (checked again on the server). */
+export function useSetPin() {
+  const qc = useQueryClient();
+  const uid = useUserId();
+  return useMutation({
+    mutationFn: async (pin: string) => unwrap(await supabase.rpc('set_pin', { p_pin: pin })),
+    onSuccess: () => qc.setQueryData(keys.hasPin(uid), true),
   });
 }

@@ -52,6 +52,7 @@ function RootStack() {
             options={{ presentation: 'modal', headerShown: true, title: 'Time entry' }}
           />
           <Stack.Screen name="choose-role" options={{ headerShown: true, title: 'Your role' }} />
+          <Stack.Screen name="set-pin" options={{ headerShown: false, title: 'Your PIN' }} />
           <Stack.Screen
             name="feedback"
             options={{

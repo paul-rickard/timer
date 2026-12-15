@@ -11,6 +11,7 @@ A playful time-tracking app for work tasks. It runs on **iPhone** (distributed v
 - **Closed the app with a timer running?** The app sends a heartbeat every minute. If the browser was closed or you were signed out, you'll be asked when you actually stopped before anything is saved. (iPhone apps can't heartbeat in the background, so there it asks after 3 hours away, or if a timer was left running past midnight.)
 - **Supervisors.** In History, add the email of the person you report to. They get a **My team** tab showing you and everyone below them (A reports to B, B reports to C: C sees A and B). It's read-only, works before they've signed up, and you can remove it any time.
 - **Download my time.** History has a CSV download of your own entries for this week, last week, this month or last month (share sheet on iPhone).
+- **Sign in with a PIN.** Confirm your email once, then use email + a 4–6 digit PIN. 5 wrong tries pauses sign-in for 15 minutes; 10 clears the PIN (sign in by email to choose a new one). Change it under **History → Change PIN**.
 - **Feedback.** History → **Send feedback** lets anyone suggest a feature (💡) or report a bug (🐞), and see when it's marked done.
 - **Feedback inbox (admins).** Team → **Feedback inbox** lists everyone's ideas and bugs with who sent them, to mark done or delete.
 - **Team view (admins).** See everyone's totals by day or week as an org chart, who's tracking right now, then **Export CSV** (with a "Reports to" column).
@@ -30,7 +31,7 @@ Timers live in the database (`started_at`), so they keep running if you close th
 | | |
 |---|---|
 | App | Expo SDK 58, React Native, TypeScript, expo-router |
-| Data | Supabase (Postgres + Row Level Security, email one-time-code auth), TanStack Query |
+| Data | Supabase (Postgres + Row Level Security, email link once, then email + PIN via the `pin-login` Edge Function), TanStack Query |
 | Fun bits | Reanimated, react-native-svg, expo-haptics, confetti |
 | Distribution | EAS Build → TestFlight (iOS); `expo export` → any static host (web) |
 
@@ -47,6 +48,7 @@ See [`supabase/README.md`](supabase/README.md) for the full steps. In short:
 
 1. Run each file in `supabase/migrations/` (in filename order) in the Supabase **SQL Editor**.
 2. Under **Authentication → URL Configuration**, set the Site URL to your web app URL and add it to Redirect URLs. On the built-in email sender the email contains a sign-in link (web). For 6-digit codes, which the iPhone app needs, set up custom SMTP, then add `{{ .Token }}` to the **Magic Link** and **Confirm sign up** templates.
+   **PIN sign-in:** people confirm their email once (that link above), then choose a 4–6 digit PIN and sign in with email + PIN from then on, on any device, with no email sent. This keeps you well under the built-in sender's hourly limit. The PIN is checked by the `pin-login` Edge Function (`supabase/functions/pin-login`, deployed with JWT verification off). Forgot PIN? "Email me a sign-in link" on the sign-in screen, then choose a new one.
 3. Sign in once in the app, then make yourself admin:
    `update profiles set is_admin = true where email = 'you@company.com';`
 4. Roles and their task types are seeded by the migrations (12 roles, 195 tasks). Tweak them in **Table Editor → task_types / roles**. Everyone picks their role on first sign-in. See `supabase/README.md`.

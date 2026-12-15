@@ -165,6 +165,13 @@ export default function History() {
           Signed in as
         </Txt>
         <Txt variant="bodyBold">{profile.data?.email ?? '…'}</Txt>
+        <Button
+          label="Change PIN"
+          icon="🔐"
+          kind="secondary"
+          onPress={() => router.push({ pathname: '/set-pin', params: { mode: 'change' } })}
+          testID="change-pin"
+        />
         <Button label="Sign out" kind="secondary" onPress={signOut} testID="sign-out" />
       </Card>
     </Screen>

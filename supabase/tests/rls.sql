@@ -193,6 +193,21 @@ delete from public.feedback where kind = 'bug';
 do $$ begin
   assert (select count(*) from public.feedback) = 1, 'admin deleted the bug';
 end $$;
+-- ---- PIN: set own, weak/invalid refused, no way to read hashes ------------
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+do $$ begin assert not public.has_pin(), 'no pin yet'; end $$;
+select pg_temp.expect_error($q$ select public.set_pin('123') $q$, 'pin too short');
+select pg_temp.expect_error($q$ select public.set_pin('1234567') $q$, 'pin too long');
+select pg_temp.expect_error($q$ select public.set_pin('12a4') $q$, 'pin not digits');
+select pg_temp.expect_error($q$ select public.set_pin('1111') $q$, 'pin repeats');
+select pg_temp.expect_error($q$ select public.set_pin('3456') $q$, 'pin ascending run');
+select pg_temp.expect_error($q$ select public.set_pin('654321') $q$, 'pin descending run');
+select public.set_pin('2580');
+do $$ begin assert public.has_pin(), 'alice has a pin'; end $$;
+select pg_temp.expect_error($q$ select * from private.pins $q$, 'read pin hashes');
+select pg_temp.expect_error($q$ select public.check_pin('alice@example.com', '2580') $q$, 'users cannot call check_pin');
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
+do $$ begin assert not public.has_pin(), 'bob has no pin (alice''s is hers)'; end $$;
 reset role;
 \echo 'AUTHENTICATED TESTS PASSED'
 
@@ -203,7 +218,55 @@ select pg_temp.expect_error($q$ select public.stop_task() $q$, 'anon stop');
 select pg_temp.expect_error($q$ select public.handle_new_user() $q$, 'anon trigger fn');
 select pg_temp.expect_error($q$ select private.is_admin() $q$, 'anon helper');
 select pg_temp.expect_error($q$ select private.my_reports() $q$, 'anon reports helper');
+select pg_temp.expect_error($q$ select public.set_pin('2580') $q$, 'anon set_pin');
+select pg_temp.expect_error($q$ select public.check_pin('alice@example.com', '2580') $q$, 'anon check_pin');
 select pg_temp.expect_error($q$ insert into public.feedback (kind, message) values ('bug', 'anon') $q$, 'anon feedback');
 select pg_temp.expect_error($q$ select * from public.feedback $q$, 'anon read feedback');
 reset role;
 \echo 'ANON TESTS PASSED'
+
+-- ---- check_pin (as the Edge Function's service role) ----------------------
+set role service_role;
+do $$
+declare r jsonb; i int;
+begin
+  r := public.check_pin('ALICE@example.com ', '2580');
+  assert r->>'status' = 'ok' and r->>'email' = 'alice@example.com', 'right pin, any case: ' || r;
+  r := public.check_pin('nobody@example.com', '2580');
+  assert r->>'status' = 'wrong', 'unknown email looks like a wrong pin';
+  r := public.check_pin('bob@example.com', '2580');
+  assert r->>'status' = 'wrong', 'no pin set looks like a wrong pin';
+  for i in 1..4 loop
+    r := public.check_pin('alice@example.com', '9999');
+    assert r->>'status' = 'wrong' and (r->>'attempts_left')::int = 5 - i, 'counting down: ' || r;
+  end loop;
+  r := public.check_pin('alice@example.com', '9999');
+  assert r->>'status' = 'locked', '5th wrong locks: ' || r;
+  r := public.check_pin('alice@example.com', '2580');
+  assert r->>'status' = 'locked', 'even the right pin waits while locked';
+end $$;
+reset role;
+update private.pins set locked_until = now() - interval '1 second';  -- 15 minutes pass
+set role service_role;
+do $$
+declare r jsonb; i int;
+begin
+  r := public.check_pin('alice@example.com', '2580');
+  assert r->>'status' = 'ok', 'unlocked after the wait';
+  for i in 1..9 loop perform public.check_pin('alice@example.com', '9999'); end loop;
+  -- 9th wrong locks again (attempts 5..9 after reset → locks at 5)
+end $$;
+reset role;
+update private.pins set locked_until = null, failed_attempts = 9;
+set role service_role;
+do $$
+declare r jsonb;
+begin
+  r := public.check_pin('alice@example.com', '9999');
+  assert r->>'status' = 'reset', '10th wrong removes the pin: ' || r;
+  r := public.check_pin('alice@example.com', '2580');
+  assert r->>'status' = 'wrong', 'old pin no longer works';
+end $$;
+reset role;
+do $$ begin assert (select count(*) from private.pins) = 0, 'pin removed'; end $$;
+\echo 'PIN TESTS PASSED'
