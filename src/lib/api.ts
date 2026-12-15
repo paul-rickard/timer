@@ -4,7 +4,7 @@ import { useUserId } from '@/providers/auth';
 
 import { supabase } from './supabase';
 import { addDays, toDateKey } from './time';
-import type { Profile, Role, TaskType, TimeEntry } from './types';
+import type { Feedback, FeedbackKind, Profile, Role, TaskType, TimeEntry } from './types';
 
 // Note: admins can read everyone's rows, so "my" queries always filter by user_id.
 
@@ -16,6 +16,8 @@ const keys = {
   running: (uid: string) => ['entries', uid, 'running'] as const,
   recent: (uid: string) => ['entries', uid, 'recent'] as const,
   team: (from: string, to: string) => ['team', from, to] as const,
+  myFeedback: (uid: string) => ['feedback', 'mine', uid] as const,
+  inbox: ['feedback', 'inbox'] as const,
 };
 
 /** Cache key of my running entry (the timer guardian reads it between renders). */
@@ -300,5 +302,72 @@ export function useTeam(from: string, to: string, enabled: boolean) {
       ]);
       return { profiles: unwrap<Profile[]>(profiles), entries: unwrap<TimeEntry[]>(entries) };
     },
+  });
+}
+
+// ---- Feedback -----------------------------------------------------------
+
+/** Send an idea or bug report. */
+export function useSendFeedback() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { kind: FeedbackKind; message: string; context: string }) =>
+      unwrap(await supabase.from('feedback').insert(input)),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['feedback'] }),
+  });
+}
+
+/** Feedback I've sent, newest first. */
+export function useMyFeedback() {
+  const uid = useUserId();
+  return useQuery({
+    queryKey: keys.myFeedback(uid),
+    queryFn: async () =>
+      unwrap<Feedback[]>(
+        await supabase
+          .from('feedback')
+          .select('*')
+          .eq('user_id', uid) // admins can read every row: keep this to mine
+          .order('created_at', { ascending: false })
+          .limit(20),
+      ),
+  });
+}
+
+/** Admins: everyone's feedback, newest first, with the sender. */
+export function useFeedbackInbox(enabled: boolean) {
+  return useQuery({
+    queryKey: keys.inbox,
+    enabled,
+    queryFn: async () =>
+      unwrap<Feedback[]>(
+        await supabase
+          .from('feedback')
+          .select('*, profile:profiles(display_name, email)')
+          .order('created_at', { ascending: false })
+          .limit(500),
+      ),
+  });
+}
+
+/** Admins: mark feedback done (or reopen it). */
+export function useSetFeedbackStatus() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, status }: { id: string; status: Feedback['status'] }) =>
+      unwrap(await supabase.from('feedback').update({ status }).eq('id', id)),
+    onMutate: ({ id, status }) => {
+      qc.setQueryData<Feedback[]>(keys.inbox, (list) => list?.map((f) => (f.id === id ? { ...f, status } : f)));
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: ['feedback'] }),
+  });
+}
+
+/** Admins: delete feedback (spam, duplicates). */
+export function useDeleteFeedback() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => unwrap(await supabase.from('feedback').delete().eq('id', id)),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['feedback'] }),
   });
 }

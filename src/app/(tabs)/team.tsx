@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -6,7 +7,7 @@ import { Button, Card, ErrorNote, Loading, Screen, Txt } from '@/components/ui';
 import { roleEmoji } from '@/constants/roles';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { useAllTaskTypes, useHasReports, useProfile, useRoles, useTeam } from '@/lib/api';
+import { useAllTaskTypes, useFeedbackInbox, useHasReports, useProfile, useRoles, useTeam } from '@/lib/api';
 import { notify } from '@/lib/confirm';
 import { entriesCsv } from '@/lib/csv';
 import { light } from '@/lib/haptics';
@@ -31,6 +32,8 @@ export default function Team() {
   const hasReports = useHasReports();
   const canSee = isAdmin || (hasReports.data ?? false);
   const team = useTeam(from, to, canSee);
+  const inbox = useFeedbackInbox(isAdmin);
+  const newFeedback = (inbox.data ?? []).filter((f) => f.status === 'new').length;
 
   if (profile.isLoading || hasReports.isLoading) return <Loading />;
   if (!canSee) {
@@ -79,6 +82,15 @@ export default function Team() {
   return (
     <Screen>
       <Txt variant="title">{isAdmin ? 'Team 👥' : 'My team 👥'}</Txt>
+      {isAdmin && (
+        <Button
+          label={newFeedback ? `Feedback inbox · ${newFeedback} new` : 'Feedback inbox'}
+          icon="📬"
+          kind={newFeedback ? 'primary' : 'secondary'}
+          onPress={() => router.push('/feedback-inbox')}
+          testID="open-inbox"
+        />
+      )}
       {!isAdmin && (
         <Txt variant="small" muted>
           Everyone who reports to you, directly or through someone else. Read-only.

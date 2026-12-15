@@ -19,6 +19,7 @@ This creates:
 | `roles` | The 12 role types users choose from. |
 | `task_types` | The preconfigured tasks shown as tiles, one list per role (`role_id`), each with a `description` shown in the app. |
 | `time_entries` | Each block of tracked time. Only one may be running (`ended_at is null`) per user. `last_seen_at` is the running timer's latest heartbeat. |
+| `feedback` | Ideas and bug reports sent from the app (`kind` idea/bug, `message`, `context` = platform and version, `status` new/done). |
 | `timesheets` | Legacy (from when days were submitted). No longer used. |
 
 It also creates these RPCs: `switch_task`, `stop_task(p_at)` (stop now or at a given time, clamped to now) and `heartbeat` (an open app is still watching the running timer).
@@ -30,6 +31,7 @@ Row Level Security rules:
 - Users can set their own role, but can't make themselves admin.
 - Roles and task types are read-only from the app.
 - Admins can read everything.
+- Anyone signed in can send feedback and see what they sent. Only admins see everyone's, mark it done or delete it. Nobody can edit a message after sending.
 
 ## Email one-time codes
 

@@ -38,3 +38,18 @@ export type Profile = {
   /** Lower-case email of the person this user reports to. */
   supervisor_email: string | null;
 };
+
+export type FeedbackKind = 'idea' | 'bug';
+
+export type Feedback = {
+  id: string;
+  user_id: string;
+  kind: FeedbackKind;
+  message: string;
+  /** Where it was sent from, e.g. "ios · v1.0.0". */
+  context: string | null;
+  status: 'new' | 'done';
+  created_at: string;
+  /** Sender, joined in for admins. */
+  profile?: Pick<Profile, 'display_name' | 'email'> | null;
+};

@@ -51,6 +51,8 @@ function RootStack() {
             options={{ presentation: 'modal', headerShown: true, title: 'Time entry' }}
           />
           <Stack.Screen name="choose-role" options={{ headerShown: true, title: 'Your role' }} />
+          <Stack.Screen name="feedback" options={{ presentation: 'modal', headerShown: true, title: 'Feedback' }} />
+          <Stack.Screen name="feedback-inbox" options={{ headerShown: true, title: 'Feedback inbox' }} />
         </Stack.Protected>
         <Stack.Protected guard={!session}>
           <Stack.Screen name="sign-in" />

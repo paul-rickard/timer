@@ -161,6 +161,38 @@ select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a
 do $$ begin
   assert (select count(*) from public.profiles) = 1, 'alice still sees only herself';
 end $$;
+-- ---- Feedback: send own, admins read all and triage ----------------------
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+insert into public.feedback (kind, message, context) values ('idea', 'Dark mode please', 'web');
+select pg_temp.expect_error($q$ insert into public.feedback (user_id, kind, message) values ('00000000-0000-0000-0000-00000000000b', 'bug', 'spoof') $q$, 'feedback as someone else');
+select pg_temp.expect_error($q$ insert into public.feedback (kind, message, status) values ('bug', 'x', 'done') $q$, 'feedback pre-closed');
+select pg_temp.expect_error($q$ insert into public.feedback (kind, message) values ('rant', 'x') $q$, 'feedback bad kind');
+select pg_temp.expect_error($q$ insert into public.feedback (kind, message) values ('bug', '   ') $q$, 'feedback blank');
+update public.feedback set status = 'done';
+delete from public.feedback;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
+insert into public.feedback (kind, message) values ('bug', 'Timer froze');
+do $$ begin
+  assert (select count(*) from public.feedback) = 1, 'bob sees only his own feedback';
+end $$;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+do $$ begin
+  assert (select count(*) from public.feedback) = 1, 'alice sees only hers';
+  assert (select status from public.feedback) = 'new', 'alice could not close her own';
+end $$;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000c', false);
+do $$ begin
+  assert (select count(*) from public.feedback) = 2, 'admin sees all feedback';
+end $$;
+update public.feedback set status = 'done' where kind = 'bug';
+select pg_temp.expect_error($q$ update public.feedback set message = 'edited' $q$, 'admin cannot rewrite feedback');
+do $$ begin
+  assert (select count(*) from public.feedback where status = 'done') = 1, 'admin closed the bug';
+end $$;
+delete from public.feedback where kind = 'bug';
+do $$ begin
+  assert (select count(*) from public.feedback) = 1, 'admin deleted the bug';
+end $$;
 reset role;
 \echo 'AUTHENTICATED TESTS PASSED'
 
@@ -171,5 +203,7 @@ select pg_temp.expect_error($q$ select public.stop_task() $q$, 'anon stop');
 select pg_temp.expect_error($q$ select public.handle_new_user() $q$, 'anon trigger fn');
 select pg_temp.expect_error($q$ select private.is_admin() $q$, 'anon helper');
 select pg_temp.expect_error($q$ select private.my_reports() $q$, 'anon reports helper');
+select pg_temp.expect_error($q$ insert into public.feedback (kind, message) values ('bug', 'anon') $q$, 'anon feedback');
+select pg_temp.expect_error($q$ select * from public.feedback $q$, 'anon read feedback');
 reset role;
 \echo 'ANON TESTS PASSED'

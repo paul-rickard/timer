@@ -152,6 +152,16 @@ export default function History() {
 
       <Card style={{ gap: Spacing.two }}>
         <Txt variant="caption" muted>
+          Ideas & bugs
+        </Txt>
+        <Txt variant="small" muted>
+          Want a feature or found something broken? Tell the admins.
+        </Txt>
+        <Button label="Send feedback" icon="💬" kind="secondary" onPress={() => router.push('/feedback')} testID="open-feedback" />
+      </Card>
+
+      <Card style={{ gap: Spacing.two }}>
+        <Txt variant="caption" muted>
           Signed in as
         </Txt>
         <Txt variant="bodyBold">{profile.data?.email ?? '…'}</Txt>
