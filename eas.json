@@ -16,13 +16,13 @@
     "production": {
       "autoIncrement": true,
       "environment": "production"
-    },
-    "production-local": {
-      "extends": "production",
-      "credentialsSource": "local"
     }
   },
   "submit": {
-    "production": {}
+    "production": {
+      "ios": {
+        "ascAppId": "6847848188"
+      }
+    }
   }
 }
