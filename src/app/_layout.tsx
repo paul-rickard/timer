@@ -9,6 +9,7 @@ import { Colors } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { AuthProvider, useAuth } from '@/providers/auth';
+import { HeaderBack } from '@/components/header-back';
 import SetupNeeded from '@/components/setup-needed';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -51,8 +52,23 @@ function RootStack() {
             options={{ presentation: 'modal', headerShown: true, title: 'Time entry' }}
           />
           <Stack.Screen name="choose-role" options={{ headerShown: true, title: 'Your role' }} />
-          <Stack.Screen name="feedback" options={{ presentation: 'modal', headerShown: true, title: 'Feedback' }} />
-          <Stack.Screen name="feedback-inbox" options={{ headerShown: true, title: 'Feedback inbox' }} />
+          <Stack.Screen
+            name="feedback"
+            options={{
+              presentation: 'modal',
+              headerShown: true,
+              title: 'Feedback',
+              headerLeft: () => <HeaderBack label="History" fallback="/history" />,
+            }}
+          />
+          <Stack.Screen
+            name="feedback-inbox"
+            options={{
+              headerShown: true,
+              title: 'Feedback inbox',
+              headerLeft: () => <HeaderBack label="Team" fallback="/team" />,
+            }}
+          />
         </Stack.Protected>
         <Stack.Protected guard={!session}>
           <Stack.Screen name="sign-in" />
