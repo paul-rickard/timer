@@ -42,3 +42,10 @@ example
 /android
 
 .env
+
+# Apple signing files (never commit)
+ios-signing/
+*.p12
+*.p8
+*.mobileprovision
+credentials.json
