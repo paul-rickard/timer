@@ -79,6 +79,27 @@ export function useDayEntries(date: string) {
   });
 }
 
+/** Fetch my own entries between two dates (inclusive), e.g. for a CSV download. */
+export function useFetchMyEntries() {
+  const uid = useUserId();
+  const qc = useQueryClient();
+  return (from: string, to: string) =>
+    qc.fetchQuery({
+      queryKey: ['mine', uid, from, to],
+      staleTime: 0,
+      queryFn: async () =>
+        unwrap<TimeEntry[]>(
+          await supabase
+            .from('time_entries')
+            .select('*')
+            .eq('user_id', uid) // admins can read every row: keep this to mine
+            .gte('work_date', from)
+            .lte('work_date', to)
+            .order('started_at'),
+        ),
+    });
+}
+
 export function useRunningEntry() {
   const uid = useUserId();
   return useQuery({
@@ -179,6 +200,8 @@ export function useSwitchTask() {
       return { prev };
     },
     onError: (_e, _v, ctx) => qc.setQueryData(keys.running(uid), ctx?.prev ?? null),
+    // Swap in the real row at once, so an immediate stop knows which entry it was.
+    onSuccess: (entry) => qc.setQueryData(keys.running(uid), entry),
     onSettled: invalidate,
   });
 }

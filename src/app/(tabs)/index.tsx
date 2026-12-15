@@ -1,5 +1,5 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { DayBody, DayFooter } from '@/components/day-panel';
@@ -27,9 +27,11 @@ import {
 } from '@/lib/api';
 import { notify } from '@/lib/confirm';
 import { light, tap, warn } from '@/lib/haptics';
-import { ASK_NOTE_MIN_SECONDS } from '@/lib/notes';
 import { addDays, fromDateKey, loggedStreak, secondsByTask, toDateKey, totalSeconds } from '@/lib/time';
-import type { TaskType } from '@/lib/types';
+import type { TaskType, TimeEntry } from '@/lib/types';
+
+/** Wall-clock time of a tap (event handlers only). */
+const tapTime = () => Date.now();
 
 const isDateKey = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
@@ -92,6 +94,8 @@ function DayScreen({
 
   const switchTask = useSwitchTask();
   const stopTask = useStopTask();
+  // A start that hasn't reached the server yet: a quick stop must wait for it (and learn its entry id).
+  const pendingStart = useRef<Promise<TimeEntry | null> | null>(null);
 
   if (tasks.isLoading || entries.isLoading || running.isLoading) return <Loading />;
 
@@ -110,12 +114,34 @@ function DayScreen({
     notify('Hmm, that didn’t work', e instanceof Error ? e.message : String(e));
   };
 
-  /** The running timer is about to stop (stop or switch): ask what it was, unless it was a mis-tap. */
-  const askAboutRunning = () => {
-    if (!runningEntry || runningEntry.id === 'optimistic') return;
-    const task = taskMap.get(runningEntry.task_type_id);
-    if (!task || runningSeconds < ASK_NOTE_MIN_SECONDS) return;
-    setJustStopped({ entryId: runningEntry.id, task, seconds: runningSeconds, note: runningEntry.note });
+  /** The running timer is about to stop (stop or switch): ask what it was, or offer to delete a mis-tap. */
+  const askAbout = (entry: TimeEntry | null, tapAt: number) => {
+    if (!entry || entry.id === 'optimistic') return;
+    const task = taskMap.get(entry.task_type_id);
+    if (!task) return;
+    // Exact elapsed time at the tap (the `now` tick can lag by up to a second).
+    const seconds = Math.max(0, Math.floor((tapAt - Date.parse(entry.started_at)) / 1000));
+    setJustStopped({ entryId: entry.id, task, seconds, note: entry.note });
+  };
+
+  /** Stop or switch, first letting any just-tapped start land so the order is right. */
+  const act = async (next: () => void) => {
+    const tapAt = tapTime();
+    let entry = runningEntry;
+    if (entry?.id === 'optimistic' && pendingStart.current) entry = await pendingStart.current;
+    askAbout(entry, tapAt);
+    next();
+  };
+
+  const start = (taskId: string) => {
+    const p = switchTask.mutateAsync(taskId).catch((e: unknown) => {
+      onError(e);
+      return null;
+    });
+    pendingStart.current = p;
+    void p.finally(() => {
+      if (pendingStart.current === p) pendingStart.current = null;
+    });
   };
 
   const onTile = (taskId: string) => {
@@ -124,15 +150,15 @@ function DayScreen({
       router.push({ pathname: '/entry/[id]', params: { id: 'new', date, task: taskId } });
       return;
     }
-    askAboutRunning();
-    if (runningEntry?.task_type_id === taskId) stopTask.mutate(undefined, { onError });
-    else switchTask.mutate(taskId, { onError });
+    void act(() => {
+      if (runningEntry?.task_type_id === taskId) stopTask.mutate(undefined, { onError });
+      else start(taskId);
+    });
   };
 
   const onStop = () => {
     tap();
-    askAboutRunning();
-    stopTask.mutate(undefined, { onError });
+    void act(() => stopTask.mutate(undefined, { onError }));
   };
 
   const name = profile.data?.display_name;

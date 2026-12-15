@@ -12,15 +12,9 @@ import { entriesCsv } from '@/lib/csv';
 import { light } from '@/lib/haptics';
 import { orgTree } from '@/lib/org';
 import { shareCsv } from '@/lib/share-csv';
-import { addDays, formatDayLabel, formatDuration, fromDateKey, secondsByTask, toDateKey, totalSeconds } from '@/lib/time';
+import { addDays, formatDayLabel, formatDuration, fromDateKey, secondsByTask, toDateKey, totalSeconds, weekStart } from '@/lib/time';
 
 type Mode = 'day' | 'week';
-
-/** Monday of the week containing `key`. */
-function weekStart(key: string) {
-  const dow = (fromDateKey(key).getDay() + 6) % 7;
-  return addDays(key, -dow);
-}
 
 export default function Team() {
   const t = useTheme();

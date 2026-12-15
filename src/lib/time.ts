@@ -67,6 +67,31 @@ export function formatTimeOfDay(iso: string): string {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
+/** Monday of the week containing `key`. */
+export function weekStart(key: string): string {
+  const dow = (fromDateKey(key).getDay() + 6) % 7;
+  return addDays(key, -dow);
+}
+
+/** First day of the month containing `key`. */
+export function monthStart(key: string): string {
+  return `${key.slice(0, 7)}-01`;
+}
+
+export type DateRange = { id: string; label: string; from: string; to: string };
+
+/** Ready-made ranges for "download my time". Current periods run up to today. */
+export function exportRanges(today = toDateKey()): DateRange[] {
+  const thisWeek = weekStart(today);
+  const thisMonth = monthStart(today);
+  return [
+    { id: 'this-week', label: 'This week', from: thisWeek, to: today },
+    { id: 'last-week', label: 'Last week', from: addDays(thisWeek, -7), to: addDays(thisWeek, -1) },
+    { id: 'this-month', label: 'This month', from: thisMonth, to: today },
+    { id: 'last-month', label: 'Last month', from: monthStart(addDays(thisMonth, -1)), to: addDays(thisMonth, -1) },
+  ];
+}
+
 export function formatDayLabel(key: string, today = toDateKey()): string {
   if (key === today) return 'Today';
   if (key === addDays(today, -1)) return 'Yesterday';

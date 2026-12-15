@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
+import { MyCsvCard } from '@/components/my-csv-card';
 import { StackBar } from '@/components/stack-bar';
 import { SupervisorCard } from '@/components/supervisor-card';
 import { Button, Card, ErrorNote, Loading, Screen, Txt } from '@/components/ui';
@@ -12,7 +13,7 @@ import { useAllTaskTypes, useProfile, useRecentEntries, useRoles, useRunningEntr
 import { confirm } from '@/lib/confirm';
 import { light } from '@/lib/haptics';
 import { supabase } from '@/lib/supabase';
-import { addDays, formatDayLabel, formatDuration, fromDateKey, loggedStreak, secondsByTask, toDateKey, totalSeconds } from '@/lib/time';
+import { formatDayLabel, formatDuration, loggedStreak, secondsByTask, toDateKey, totalSeconds, weekStart } from '@/lib/time';
 import type { TimeEntry } from '@/lib/types';
 
 export default function History() {
@@ -33,7 +34,7 @@ export default function History() {
   const today = toDateKey();
   const streak = loggedStreak(days, today);
   // Monday-based week
-  const monday = addDays(today, -((fromDateKey(today).getDay() + 6) % 7));
+  const monday = weekStart(today);
   const weekSeconds = days.filter((d) => d >= monday).reduce((sum, d) => sum + totalSeconds(byDate.get(d)!), 0);
 
   const signOut = async () => {
@@ -123,7 +124,11 @@ export default function History() {
         );
       })}
 
-      <Card style={{ gap: Spacing.two, marginTop: Spacing.four }}>
+      <View style={{ marginTop: Spacing.four }}>
+        <MyCsvCard />
+      </View>
+
+      <Card style={{ gap: Spacing.two }}>
         <Txt variant="caption" muted>
           Your role
         </Txt>

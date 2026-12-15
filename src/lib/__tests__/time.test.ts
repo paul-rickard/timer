@@ -3,6 +3,9 @@ import { describe, expect, it } from '@jest/globals';
 import {
   addDays,
   combineDateTime,
+  exportRanges,
+  monthStart,
+  weekStart,
   entrySeconds,
   findOverlaps,
   formatClock,
@@ -159,5 +162,21 @@ describe('checkRunning', () => {
       latest: endOfDay(day),
       crossedMidnight: true,
     });
+  });
+});
+
+describe('export ranges', () => {
+  it('weekStart is the Monday', () => {
+    expect(weekStart('2026-12-15')).toBe('2026-12-14'); // Tue → Mon
+    expect(weekStart('2026-12-14')).toBe('2026-12-14');
+    expect(weekStart('2026-12-20')).toBe('2026-12-14'); // Sun
+  });
+  it('monthStart', () => expect(monthStart('2026-12-15')).toBe('2026-12-01'));
+  it('builds this/last week and month', () => {
+    const r = Object.fromEntries(exportRanges('2026-01-07').map((x) => [x.id, [x.from, x.to]]));
+    expect(r['this-week']).toEqual(['2026-01-05', '2026-01-07']);
+    expect(r['last-week']).toEqual(['2025-12-29', '2026-01-04']);
+    expect(r['this-month']).toEqual(['2026-01-01', '2026-01-07']);
+    expect(r['last-month']).toEqual(['2025-12-01', '2025-12-31']);
   });
 });

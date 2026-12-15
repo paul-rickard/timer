@@ -3,13 +3,14 @@
 A playful time-tracking app for work tasks. It runs on **iPhone** (distributed via TestFlight) and in any **web browser**, from one Expo + Supabase codebase.
 
 - **One tap does it all.** Tap a task tile to start it. Tap another to switch (the first one stops automatically). Tap the running one, or **Stop**, to pause.
-- **"What was it?"** When a timer stops (or you switch tasks), an optional sheet asks what you worked on. Your recent notes for that task are one tap away, and **Skip** dismisses it. Entries under a minute don't ask.
+- **"What was it?"** When a timer stops (or you switch tasks), an optional sheet asks what you worked on. Your recent notes for that task are one tap away, and **Skip** dismisses it. Under a minute it offers **Delete it** / **Keep it** instead, so mis-taps are easy to clear.
 - **Your day, in colour.** A live ring and timeline show where the time went. Tap any entry to fix its times, change its task or add a note, or use **＋ Add time** for things you forgot to track.
 - **Saves itself.** Every tap goes straight to the server. There's nothing to submit. Your 🔥 streak counts consecutive working days with time logged.
 - **Fix the past.** Use ‹ › (or tap a day in History) to go back. The app turns spooky 👻 while you edit a past day; **Back to today** returns you.
 - **Midnight stops the clock.** A timer running at midnight stops at 00:00.
 - **Closed the app with a timer running?** The app sends a heartbeat every minute. If the browser was closed or you were signed out, you'll be asked when you actually stopped before anything is saved. (iPhone apps can't heartbeat in the background, so there it asks after 3 hours away, or if a timer was left running past midnight.)
 - **Supervisors.** In History, add the email of the person you report to. They get a **My team** tab showing you and everyone below them (A reports to B, B reports to C: C sees A and B). It's read-only, works before they've signed up, and you can remove it any time.
+- **Download my time.** History has a CSV download of your own entries for this week, last week, this month or last month (share sheet on iPhone).
 - **Team view (admins).** See everyone's totals by day or week as an org chart, who's tracking right now, then **Export CSV** (with a "Reports to" column).
 
 <p>

@@ -5,10 +5,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Fonts, MaxContentWidth, Radius, Spacing, withAlpha } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { useRecentEntries, useSetNote } from '@/lib/api';
+import { useDeleteEntry, useRecentEntries, useSetNote } from '@/lib/api';
 import { notify } from '@/lib/confirm';
 import { success } from '@/lib/haptics';
-import { recentNotes } from '@/lib/notes';
+import { ASK_NOTE_MIN_SECONDS, recentNotes } from '@/lib/notes';
 import { formatDuration } from '@/lib/time';
 import type { TaskType } from '@/lib/types';
 
@@ -17,12 +17,64 @@ import { Button, Txt } from './ui';
 
 export type JustStopped = { entryId: string; task: TaskType; seconds: number; note: string | null };
 
-/** After a timer stops: "What was it?" Optional, with recent notes to pick from. */
+/**
+ * After a timer stops: "What was it?" Optional, with recent notes to pick from.
+ * Under a minute it was probably a mis-tap, so offer to delete it instead.
+ */
 export function NoteSheet({ stopped, onClose }: { stopped: JustStopped | null; onClose: () => void }) {
   return (
     <Modal visible={stopped != null} transparent animationType="fade" onRequestClose={onClose}>
-      {stopped && <NoteSheetBody key={stopped.entryId} stopped={stopped} onClose={onClose} />}
+      {stopped &&
+        (stopped.seconds < ASK_NOTE_MIN_SECONDS ? (
+          <ShortSheetBody key={stopped.entryId} stopped={stopped} onClose={onClose} />
+        ) : (
+          <NoteSheetBody key={stopped.entryId} stopped={stopped} onClose={onClose} />
+        ))}
     </Modal>
+  );
+}
+
+function ShortSheetBody({ stopped, onClose }: { stopped: JustStopped; onClose: () => void }) {
+  const t = useTheme();
+  const insets = useSafeAreaInsets();
+  const del = useDeleteEntry();
+
+  const remove = () => {
+    onClose();
+    success();
+    del.mutate(stopped.entryId, {
+      onError: (e) => notify('Couldn’t delete it', e instanceof Error ? e.message : String(e)),
+    });
+  };
+
+  return (
+    <View style={StyleSheet.absoluteFill}>
+      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Keep it" />
+      <Animated.View
+        entering={SlideInDown.springify().damping(18)}
+        testID="short-sheet"
+        style={[styles.sheet, { backgroundColor: t.backgroundElement, paddingBottom: insets.bottom + Spacing.three }]}>
+        <View style={[styles.handle, { backgroundColor: t.border }]} />
+        <View style={styles.header}>
+          <View style={[styles.bubble, { backgroundColor: withAlpha(stopped.task.color, 0.18) }]}>
+            <Txt style={styles.emoji}>{stopped.task.emoji}</Txt>
+          </View>
+          <View style={{ flex: 1 }}>
+            <Txt variant="caption" muted>
+              That was quick: {stopped.seconds < 1 ? 'under a second' : formatDuration(stopped.seconds)}
+            </Txt>
+            <Txt variant="heading" numberOfLines={2}>
+              {stopped.task.name}
+            </Txt>
+          </View>
+        </View>
+        <Txt variant="bodyBold">Delete it? <Txt muted>Handy if it was a mis-tap.</Txt></Txt>
+        <View style={styles.row}>
+          <Button label="Delete it" icon="🗑️" kind="danger" onPress={remove} style={{ flex: 1 }} testID="short-delete" />
+          <Button label="Keep it" kind="ghost" onPress={onClose} testID="short-keep" />
+        </View>
+      </Animated.View>
+    </View>
   );
 }
 
