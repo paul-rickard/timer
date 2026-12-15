@@ -93,7 +93,13 @@ You need an [Apple Developer account](https://developer.apple.com/programs/) ($9
 
    Testers install the TestFlight app and accept the invite.
 
-For later updates, run `build` and `submit` again (the build number auto-increments). JS-only changes can also go out instantly with `eas update`.
+**Current setup (done):** the App Store Connect app is **APAC TES Timer** (Apple ID `6847848188`, saved in `eas.json`). The distribution certificate and App Store provisioning profile (team C2U4LC7U3J, valid to Dec 2027) and an App Store Connect API key are stored on EAS, so new versions build and upload without any Apple sign-in:
+
+```bash
+npx eas-cli@latest build -p ios --profile production --auto-submit --non-interactive
+```
+
+The build number auto-increments. The app is not listed on the App Store: TestFlight builds are only reachable by invited testers. Before the certificate expires in Dec 2027, create a new one (Apple Developer → Certificates) and upload it with `eas credentials`.
 
 ## 4. Web version (optional)
 
