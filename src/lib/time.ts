@@ -195,3 +195,31 @@ export function combineEndTime(dateKey: string, hhmm: string): string {
   if (hhmm === '00:00') return new Date(endOfDay(dateKey)).toISOString();
   return combineDateTime(dateKey, hhmm);
 }
+
+/** Local HH:MM for a moment. */
+export function toHHMM(ms: number): string {
+  const d = new Date(ms);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+/**
+ * Default times for a new entry: today, the last half hour; a past day, the hour after
+ * its last finished entry (else 09:00–10:00).
+ */
+export function newEntryTimes(
+  dayEntries: Pick<TimeEntry, 'ended_at'>[],
+  past: boolean,
+  now: number,
+): { start: string; end: string } {
+  if (!past) return { start: toHHMM(now - 30 * 60_000), end: toHHMM(now) };
+  const last = dayEntries
+    .map((e) => e.ended_at)
+    .filter((x): x is string => !!x)
+    .sort()
+    .at(-1);
+  const start = last ? formatTimeOfDay(last) : '09:00';
+  if (start === '00:00' && last) return { start: '23:00', end: '00:00' };
+  const [h, m] = start.split(':').map(Number);
+  const end = h >= 23 ? '00:00' : `${String(h + 1).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  return { start, end };
+}

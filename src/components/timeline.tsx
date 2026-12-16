@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeInDown, LinearTransition } from 'react-native-reanimated';
 
@@ -14,12 +13,14 @@ export function Timeline({
   entries,
   tasks,
   now,
-  date,
+  onAdd,
+  onEdit,
 }: {
   entries: TimeEntry[];
   tasks: Map<string, TaskType>;
   now: number;
-  date: string;
+  onAdd: () => void;
+  onEdit: (entry: TimeEntry) => void;
 }) {
   const t = useTheme();
   const overlaps = findOverlaps(entries, now);
@@ -34,7 +35,7 @@ export function Timeline({
           accessibilityLabel="Add a time entry"
           onPress={() => {
             light();
-            router.push({ pathname: '/entry/[id]', params: { id: 'new', date } });
+            onAdd();
           }}
           style={({ pressed }) => [styles.add, { backgroundColor: t.backgroundSelected, opacity: pressed ? 0.7 : 1 }]}>
           <Txt variant="small" color={t.primary}>
@@ -67,7 +68,7 @@ export function Timeline({
               disabled={running}
               onPress={() => {
                 light();
-                router.push({ pathname: '/entry/[id]', params: { id: e.id } });
+                onEdit(e);
               }}
               style={({ pressed }) => [
                 styles.row,

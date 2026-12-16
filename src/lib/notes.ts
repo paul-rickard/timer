@@ -21,5 +21,5 @@ export function recentNotes(entries: TimeEntry[], taskId: string, limit = 6, exc
   return out;
 }
 
-/** Below this, a stopped entry is probably a mis-tap: don't ask about it. */
+/** Below this, a stopped entry is probably a mis-tap: the sheet suggests deleting it. */
 export const ASK_NOTE_MIN_SECONDS = 60;

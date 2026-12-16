@@ -234,8 +234,9 @@ export type EntryInput = {
   id?: string;
   task_type_id: string;
   work_date: string;
-  started_at: string;
-  ended_at: string | null;
+  /** Leave out on an update to keep the stored time (seconds and all). */
+  started_at?: string;
+  ended_at?: string | null;
   note: string | null;
 };
 

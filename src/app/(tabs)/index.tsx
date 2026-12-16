@@ -2,9 +2,9 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { DayBody, DayFooter } from '@/components/day-panel';
+import { BackToToday, DayBody } from '@/components/day-panel';
 import { DayNav } from '@/components/day-nav';
-import { NoteSheet, type JustStopped } from '@/components/note-sheet';
+import { EntrySheet, type EntryRequest } from '@/components/entry-sheet';
 import { PastDayHero } from '@/components/past-day-hero';
 import { TaskInfoSheet } from '@/components/task-info-sheet';
 import { TaskTile } from '@/components/task-tile';
@@ -27,7 +27,7 @@ import {
 } from '@/lib/api';
 import { notify } from '@/lib/confirm';
 import { light, tap, warn } from '@/lib/haptics';
-import { addDays, fromDateKey, loggedStreak, secondsByTask, toDateKey, totalSeconds } from '@/lib/time';
+import { addDays, fromDateKey, loggedStreak, newEntryTimes, secondsByTask, toDateKey } from '@/lib/time';
 import type { TaskType, TimeEntry } from '@/lib/types';
 
 /** Wall-clock time of a tap (event handlers only). */
@@ -90,7 +90,7 @@ function DayScreen({
   const recent = useRecentEntries();
   const entries = useDayEntries(date);
   const [info, setInfo] = useState<{ title: string; tasks: TaskType[] } | null>(null);
-  const [justStopped, setJustStopped] = useState<JustStopped | null>(null);
+  const [sheet, setSheet] = useState<EntryRequest | null>(null);
 
   const switchTask = useSwitchTask();
   const stopTask = useStopTask();
@@ -104,25 +104,25 @@ function DayScreen({
   const runningTask = runningEntry ? taskMap.get(runningEntry.task_type_id) : undefined;
   const dayEntries = entries.data ?? [];
   const byTask = secondsByTask(dayEntries, now);
-  const total = totalSeconds(dayEntries, now);
   const runningSeconds = runningEntry ? Math.max(0, Math.floor((now - Date.parse(runningEntry.started_at)) / 1000)) : 0;
   const streak = loggedStreak([...new Set((recent.data ?? []).map((e) => e.work_date))], today);
 
   const onError = (e: unknown) => {
     warn();
-    setJustStopped(null);
+    setSheet(null);
     notify('Hmm, that didn’t work', e instanceof Error ? e.message : String(e));
   };
 
-  /** The running timer is about to stop (stop or switch): ask what it was, or offer to delete a mis-tap. */
+  /** The running timer is about to stop (stop or switch): keep it or not, then the details. */
   const askAbout = (entry: TimeEntry | null, tapAt: number) => {
     if (!entry || entry.id === 'optimistic') return;
-    const task = taskMap.get(entry.task_type_id);
-    if (!task) return;
     // Exact elapsed time at the tap (the `now` tick can lag by up to a second).
     const seconds = Math.max(0, Math.floor((tapAt - Date.parse(entry.started_at)) / 1000));
-    setJustStopped({ entryId: entry.id, task, seconds, note: entry.note });
+    setSheet({ kind: 'stopped', entry, endedAt: new Date(tapAt).toISOString(), seconds });
   };
+
+  const addTime = (taskId: string | null) =>
+    setSheet({ kind: 'new', date, taskId, ...newEntryTimes(dayEntries, past, tapTime()) });
 
   /** Stop or switch, first letting any just-tapped start land so the order is right. */
   const act = async (next: () => void) => {
@@ -146,10 +146,7 @@ function DayScreen({
 
   const onTile = (taskId: string) => {
     tap();
-    if (past) {
-      router.push({ pathname: '/entry/[id]', params: { id: 'new', date, task: taskId } });
-      return;
-    }
+    if (past) return addTime(taskId);
     void act(() => {
       if (runningEntry?.task_type_id === taskId) stopTask.mutate(undefined, { onError });
       else start(taskId);
@@ -166,7 +163,7 @@ function DayScreen({
   const weekday = fromDateKey(date).toLocaleDateString(undefined, { weekday: 'long' });
 
   return (
-    <Screen footer={<DayFooter total={total} past={past} onToday={() => goTo(today)} />}>
+    <Screen footer={past ? <BackToToday onToday={() => goTo(today)} /> : undefined}>
       <View style={styles.header}>
         <View style={{ flex: 1 }}>
           <Txt variant="caption" muted>
@@ -238,9 +235,21 @@ function DayScreen({
         </Txt>
       )}
 
-      <DayBody date={date} entries={dayEntries} tasks={taskMap} now={now} />
+      <DayBody
+        entries={dayEntries}
+        tasks={taskMap}
+        now={now}
+        onAdd={() => {
+          light();
+          addTime(null);
+        }}
+        onEdit={(entry) => {
+          light();
+          setSheet({ kind: 'edit', entry });
+        }}
+      />
       <TaskInfoSheet title={info?.title ?? ''} tasks={info?.tasks ?? null} onClose={() => setInfo(null)} />
-      <NoteSheet stopped={justStopped} onClose={() => setJustStopped(null)} />
+      <EntrySheet request={sheet} onClose={() => setSheet(null)} />
     </Screen>
   );
 }

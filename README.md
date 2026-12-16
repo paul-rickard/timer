@@ -3,8 +3,9 @@
 A playful time-tracking app for work tasks. It runs on **iPhone** (distributed via TestFlight) and in any **web browser**, from one Expo + Supabase codebase.
 
 - **One tap does it all.** Tap a task tile to start it. Tap another to switch (the first one stops automatically). Tap the running one, or **Stop**, to pause.
-- **"What was it?"** When a timer stops (or you switch tasks), an optional sheet asks what you worked on. Your recent notes for that task are one tap away, and **Skip** dismisses it. Under a minute it offers **Delete it** / **Keep it** instead, so mis-taps are easy to clear.
-- **Your day, in colour.** A live ring and timeline show where the time went. Tap any entry to fix its times, change its task or add a note, or use **＋ Add time** for things you forgot to track.
+- **Keep it?** When a timer stops (or you switch tasks), a sheet asks whether to keep the time. **Keep it** is the default; under a minute it says "That was quick" and leads with **Delete it**, so mis-taps are easy to clear.
+- **One sheet for the details.** Keeping it opens the entry sheet: task (a dropdown), start/end times, project chips for project work, and a note with recent notes and `#` suggestions. The same sheet opens when you tap a timeline entry, use **＋ Add time**, or tap a tile on a past day.
+- **Your day, in colour.** A live ring and timeline show where the time went.
 - **Saves itself.** Every tap goes straight to the server. There's nothing to submit. Your 🔥 streak counts consecutive working days with time logged.
 - **Fix the past.** Use ‹ › (or tap a day in History) to go back. The app turns spooky 👻 while you edit a past day; **Back to today** returns you.
 - **Midnight stops the clock.** A timer running at midnight stops at 00:00.
