@@ -138,7 +138,7 @@
             tasks show the project chips. <b>#</b> still works in any note.</li>
         <li><b>Ranking</b>. Each project appears once, in its highest group:
           <div style="margin-top:6px"><span class="tierkey" style="background:var(--primary)"></span><b>Yours</b>: projects you've used, recent ones weighted higher (a use loses half its weight every 14 days).</div>
-          <div><span class="tierkey" style="background:var(--success)"></span><b>Popular in your role</b>: how many people in your role used it in the last 30 days, then hours.</div>
+          <div><span class="tierkey" style="background:var(--success)"></span><b>Popular in your role</b>: how many people in your role used it in the last 15 days, then hours.</div>
           <div><span class="tierkey" style="background:var(--warn)"></span><b>Popular everywhere</b>: the same, across all roles.</div></li>
         <li><b>Private notes stay private.</b> Suggestions come from a server function that returns only tag names and
             counts, never anyone's note text.</li>
@@ -238,7 +238,7 @@ add('gus','Technical Development Management','TY8-Decom', 6, 5);
 ['sam','tia','uma'].forEach((p,i) => { add(p,'Compliance','CDC-Audit-2027', 1+i, 4); add(p,'Compliance','SG3-Cooling-Upgrade', 6+i, 1.5); });
 
 // ---------- Ranking ----------
-const HALF_LIFE = 14, WINDOW = 30;
+const HALF_LIFE = 14, WINDOW = 15, TOTALS_WINDOW = 30;
 function rank(myRole) {
   const mine = new Map();
   for (const e of E) if (e.who === 'me') mine.set(e.proj, (mine.get(e.proj) || 0) + Math.pow(0.5, e.days / HALF_LIFE));
@@ -373,7 +373,7 @@ $('skip').onclick = () => { note.value = ''; picked.clear(); renderSheet(); toas
 // ---------- Project totals ----------
 let selected = 'SYD5-Fitout';
 function renderProjects() {
-  const recent = E.filter(e => e.days <= WINDOW);
+  const recent = E.filter(e => e.days <= TOTALS_WINDOW);
   const by = new Map();
   for (const e of recent) {
     const role = e.who === 'me' ? roleSel.value : e.role;
