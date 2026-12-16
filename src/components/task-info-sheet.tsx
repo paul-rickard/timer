@@ -1,8 +1,9 @@
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import Animated, { SlideInDown } from 'react-native-reanimated';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MaxContentWidth, Radius, Spacing, withAlpha } from '@/constants/theme';
+import { sheetEnter } from '@/constants/motion';
 import { useTheme } from '@/hooks/use-theme';
 import type { TaskType } from '@/lib/types';
 
@@ -56,7 +57,7 @@ export function TaskInfoSheet({
     <Modal visible={tasks != null} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close" />
       <Animated.View
-        entering={SlideInDown.springify().damping(18)}
+        entering={sheetEnter()}
         style={[styles.sheet, { backgroundColor: t.backgroundElement, paddingBottom: insets.bottom + Spacing.three }]}>
         <View style={[styles.handle, { backgroundColor: t.border }]} />
         <Txt variant="heading">{title}</Txt>

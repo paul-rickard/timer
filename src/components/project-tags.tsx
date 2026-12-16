@@ -1,5 +1,6 @@
 import { type ComponentRef, useMemo, useRef, useState } from 'react';
 import {
+  Platform,
   Pressable,
   StyleSheet,
   TextInput,
@@ -31,6 +32,8 @@ export function ProjectNoteInput({
   value,
   onChangeText,
   onSubmitEditing,
+  onFocus,
+  onBlur,
   style,
   ...rest
 }: Omit<TextInputProps, 'value' | 'onChangeText'> & { value: string; onChangeText: (text: string) => void }) {
@@ -68,9 +71,16 @@ export function ProjectNoteInput({
 
   // Web: arrows move through the list, Enter/Tab picks, Escape closes.
   const onKeyPress = (e: TextInputKeyPressEvent) => {
-    if (!open) return;
     const key = e.nativeEvent.key;
     const prevent = () => (e as unknown as { preventDefault?: () => void }).preventDefault?.();
+    if (!open) {
+      // Web ignores submitBehavior: Return closes the keyboard here too, never a new line.
+      if (Platform.OS === 'web' && key === 'Enter' && !(e.nativeEvent as { shiftKey?: boolean }).shiftKey) {
+        prevent();
+        input.current?.blur();
+      }
+      return;
+    }
     if (key === 'ArrowDown' || key === 'ArrowUp') {
       prevent();
       setActive((activeIndex + (key === 'ArrowDown' ? 1 : options.length - 1)) % options.length);
@@ -120,9 +130,20 @@ export function ProjectNoteInput({
         selection={forced}
         onSelectionChange={onSelectionChange}
         onKeyPress={onKeyPress}
-        onFocus={() => setFocused(true)}
+        // iOS "Twitter" layout: # and @ sit beside the space bar.
+        keyboardType={Platform.OS === 'ios' ? 'twitter' : 'default'}
+        returnKeyType="done"
+        // Return picks a suggestion (keeping the keyboard up) or closes the keyboard; no new lines.
+        submitBehavior={open ? 'submit' : 'blurAndSubmit'}
+        onFocus={(e) => {
+          setFocused(true);
+          onFocus?.(e);
+        }}
         // Let a tap on an option land before the list closes.
-        onBlur={() => setTimeout(() => setFocused(false), 150)}
+        onBlur={(e) => {
+          setTimeout(() => setFocused(false), 150);
+          onBlur?.(e);
+        }}
         onSubmitEditing={(e) => {
           if (open) apply(activeIndex);
           else onSubmitEditing?.(e);

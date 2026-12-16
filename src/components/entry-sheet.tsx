@@ -1,9 +1,11 @@
-import { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import Animated, { FadeIn, SlideInDown } from 'react-native-reanimated';
+import { type ComponentRef, useRef, useState } from 'react';
+import { Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Fonts, MaxContentWidth, Radius, readableOn, Spacing, withAlpha } from '@/constants/theme';
+import { sheetEnter } from '@/constants/motion';
+import { useKeyboardHeight } from '@/hooks/use-keyboard-height';
 import { useTheme } from '@/hooks/use-theme';
 import { useAllTaskTypes, useDeleteEntry, useRecentEntries, useSaveEntry, useTaskTypes } from '@/lib/api';
 import { confirm, notify } from '@/lib/confirm';
@@ -45,20 +47,28 @@ export function EntrySheet({ request, onClose }: { request: EntryRequest | null;
 function SheetBody({ request, onClose }: { request: EntryRequest; onClose: () => void }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
+  const keyboard = useKeyboardHeight();
+  const { height: windowHeight } = useWindowDimensions();
   const allTasks = useAllTaskTypes();
   const [stage, setStage] = useState<'decide' | 'details'>(request.kind === 'stopped' ? 'decide' : 'details');
   const taskOf = (id: string | null) => (id ? allTasks.data?.find((x) => x.id === id) : undefined);
 
   return (
-    <KeyboardAvoidingView style={StyleSheet.absoluteFill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <View style={StyleSheet.absoluteFill}>
       {/* Tapping outside keeps the entry as it is. */}
       <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close" />
       <Animated.View
-        entering={SlideInDown.springify().damping(18)}
+        entering={sheetEnter()}
         testID="entry-sheet"
         style={[
           styles.sheet,
-          { backgroundColor: t.backgroundElement, paddingBottom: insets.bottom + Spacing.three, maxHeight: '92%' },
+          {
+            backgroundColor: t.backgroundElement,
+            // Sit on top of the keyboard, and shrink so the top stays on screen.
+            bottom: keyboard,
+            paddingBottom: (keyboard ? 0 : insets.bottom) + Spacing.three,
+            maxHeight: windowHeight - keyboard - insets.top - Spacing.three,
+          },
         ]}>
         <View style={[styles.handle, { backgroundColor: t.border }]} />
         {stage === 'decide' && request.kind === 'stopped' ? (
@@ -67,7 +77,7 @@ function SheetBody({ request, onClose }: { request: EntryRequest; onClose: () =>
           <Details request={request} onClose={onClose} />
         )}
       </Animated.View>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
@@ -178,6 +188,10 @@ function Details({ request, onClose }: { request: EntryRequest; onClose: () => v
   const [note, setNote] = useState(entry?.note ?? '');
   const [picking, setPicking] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const [noteFocused, setNoteFocused] = useState(false);
+  // The note is last: keep it (and its # suggestions) in view above the keyboard.
+  const showNote = () => setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 50);
 
   // Tasks for my role, plus the entry's own task if it's from another role (or retired).
   const mine = roleTasks.data ?? [];
@@ -231,6 +245,9 @@ function Details({ request, onClose }: { request: EntryRequest; onClose: () => v
   return (
     <Animated.View entering={FadeIn} style={{ flexShrink: 1 }} testID="entry-details">
       <ScrollView
+        ref={scroll}
+        onContentSizeChange={() => noteFocused && showNote()}
+        onLayout={() => noteFocused && showNote()}
         style={{ flexGrow: 0 }}
         contentContainerStyle={{ gap: Spacing.three }}
         keyboardShouldPersistTaps="handled"
@@ -344,6 +361,11 @@ function Details({ request, onClose }: { request: EntryRequest; onClose: () => v
           value={note}
           onChangeText={setNote}
           placeholder="e.g. Vendor call · type # for a project"
+          onFocus={() => {
+            setNoteFocused(true);
+            showNote();
+          }}
+          onBlur={() => setNoteFocused(false)}
           placeholderTextColor={t.textSecondary}
           multiline
           style={[

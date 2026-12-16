@@ -1,11 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
-import Animated, { FadeInUp, FadeOutUp, SlideInDown } from 'react-native-reanimated';
+import Animated, { FadeInUp, FadeOutUp } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MaxContentWidth, Radius, Spacing, withAlpha } from '@/constants/theme';
 import { useNow } from '@/hooks/use-now';
+import { sheetEnter } from '@/constants/motion';
 import { useTheme } from '@/hooks/use-theme';
 import { runningEntryKey, useAllTaskTypes, useDeleteEntry, useHeartbeat, useRunningEntry, useStopTask } from '@/lib/api';
 import { confirm, notify } from '@/lib/confirm';
@@ -178,7 +179,7 @@ function RecoverySheet({
     <Modal visible transparent animationType="fade" onRequestClose={() => {}}>
       <View style={styles.backdrop} />
       <Animated.View
-        entering={SlideInDown.springify().damping(18)}
+        entering={sheetEnter()}
         testID="recovery-sheet"
         style={[styles.sheet, { backgroundColor: t.backgroundElement, paddingBottom: insets.bottom + Spacing.four }]}>
         <Txt variant="title">{check.crossedMidnight ? '🌙 Timer left running' : '👋 Welcome back!'}</Txt>
