@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Timer: shared #projects (mock-up)</title>
+<style>
+  :root {
+    --text: #1E1B3A; --muted: #6B6890; --bg: #FFF8F0; --el: #FFFFFF; --sel: #F1ECFF;
+    --border: #ECE6F7; --primary: #6C5CE7; --success: #00B894; --danger: #E84393; --warn: #E17055;
+    --r-sm: 12px; --r-md: 20px; --r-lg: 28px;
+    font-family: ui-rounded, "SF Pro Rounded", "Nunito", system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #EFE9FB; color: var(--text); }
+  header.page { max-width: 1240px; margin: 0 auto; padding: 32px 24px 8px; }
+  header.page h1 { margin: 0 0 6px; font-size: 30px; letter-spacing: -0.5px; }
+  header.page p { margin: 0; color: var(--muted); max-width: 760px; line-height: 1.5; }
+  .layout { max-width: 1240px; margin: 0 auto; padding: 20px 24px 48px; display: grid; gap: 28px;
+            grid-template-columns: 300px 390px 390px; align-items: start; }
+  @media (max-width: 1200px) { .layout { grid-template-columns: 1fr; justify-items: center; } .panel { width: 100%; max-width: 560px; } }
+
+  /* Control + notes panel */
+  .panel { background: var(--el); border-radius: var(--r-md); padding: 18px; border: 1px solid var(--border); }
+  .panel h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin: 0 0 10px; }
+  .panel label { display: block; font-weight: 700; font-size: 14px; margin: 12px 0 6px; }
+  .panel select { width: 100%; padding: 10px 12px; border-radius: var(--r-sm); border: 1.5px solid var(--border);
+                  font: inherit; background: var(--bg); color: var(--text); }
+  .panel .hint { font-size: 12.5px; color: var(--muted); line-height: 1.45; margin-top: 6px; }
+  .rules { margin-top: 18px; border-top: 1px solid var(--border); padding-top: 14px; }
+  .rules ol { padding-left: 18px; margin: 6px 0 0; }
+  .rules li { font-size: 13px; line-height: 1.5; margin-bottom: 8px; }
+  .rules code { background: var(--sel); padding: 1px 5px; border-radius: 6px; font-size: 12px; }
+  .tierkey { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: 0; }
+
+  /* Phone */
+  .phone-wrap { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .phone-wrap .cap { font-size: 13px; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: 1px; }
+  .phone { width: 390px; height: 800px; border-radius: 48px; background: #111; padding: 12px; box-shadow: 0 30px 60px rgba(60,40,140,.25); }
+  .screen { position: relative; width: 100%; height: 100%; border-radius: 38px; overflow: hidden; background: var(--bg); }
+  .notch { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); width: 120px; height: 32px; background: #111; border-radius: 20px; z-index: 5; }
+  .scroll { position: absolute; inset: 0; overflow-y: auto; padding: 58px 18px 90px; }
+
+  /* Today underlay */
+  .caption { font-size: 12px; color: var(--muted); font-weight: 800; letter-spacing: 1px; text-transform: uppercase; }
+  .title { font-size: 28px; font-weight: 800; letter-spacing: -0.5px; margin: 2px 0 14px; }
+  .hero { background: var(--sel); border-radius: var(--r-lg); padding: 18px; margin-bottom: 14px; }
+  .hero .clock { font-size: 44px; font-weight: 800; font-variant-numeric: tabular-nums; color: #A49CC7; }
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .tile { background: var(--el); border: 2px solid var(--border); border-radius: var(--r-md); padding: 10px; min-height: 92px; }
+  .tile .e { width: 34px; height: 34px; border-radius: 17px; display: grid; place-items: center; font-size: 18px; margin-bottom: 6px; }
+  .tile .n { font-weight: 800; font-size: 12.5px; line-height: 1.2; }
+
+  /* Sheet */
+  .backdrop { position: absolute; inset: 0; background: rgba(10,8,30,.45); }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--el); border-radius: var(--r-lg) var(--r-lg) 0 0;
+           padding: 8px 18px 26px; display: flex; flex-direction: column; gap: 12px; max-height: 86%; }
+  .sheet .handle { align-self: center; width: 44px; height: 5px; border-radius: 3px; background: var(--border); }
+  .sheet .head { display: flex; gap: 12px; align-items: center; }
+  .bubble { width: 46px; height: 46px; border-radius: 23px; display: grid; place-items: center; font-size: 22px; flex: none; }
+  .sheet .head .t { font-weight: 800; font-size: 19px; line-height: 1.15; }
+  .sheet .body { overflow-y: auto; display: flex; flex-direction: column; gap: 10px; margin: 0 -4px; padding: 0 4px; }
+  .label { font-weight: 800; font-size: 15px; }
+  .label .muted { color: var(--muted); font-weight: 600; }
+  .tier { display: flex; flex-direction: column; gap: 6px; }
+  .tier .tier-h { font-size: 11.5px; font-weight: 800; letter-spacing: .8px; text-transform: uppercase; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { border: 1.5px solid var(--border); background: var(--bg); color: var(--text); border-radius: 999px; padding: 7px 12px;
+          font: inherit; font-weight: 700; font-size: 13.5px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+  .chip small { color: var(--muted); font-weight: 600; font-size: 11.5px; }
+  .chip.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .chip.on small { color: #E4DFFF; }
+  .chip.recent { border-style: dashed; }
+  .input { position: relative; }
+  .input input { width: 100%; border: 1.5px solid var(--border); border-radius: var(--r-md); padding: 12px 14px; font: inherit; font-size: 15px; background: var(--sel); color: var(--text); outline: none; }
+  .input input:focus { border-color: var(--primary); }
+  .ac { position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); background: var(--el); border: 1.5px solid var(--border); border-radius: var(--r-md);
+        box-shadow: 0 12px 28px rgba(40,20,120,.18); overflow: hidden; z-index: 3; }
+  .ac button { display: flex; width: 100%; justify-content: space-between; gap: 10px; padding: 10px 14px; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; color: var(--text); }
+  .ac button:hover, .ac button.active { background: var(--sel); }
+  .ac .why { color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .ac .new { color: var(--primary); font-weight: 800; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .btn { flex: 1; border: 0; border-radius: 999px; padding: 14px; font: inherit; font-weight: 800; font-size: 16px; background: var(--primary); color: #fff; cursor: pointer; }
+  .btn.ghost { flex: none; background: none; color: var(--muted); padding: 14px 18px; }
+  .note-hint { font-size: 12px; color: var(--muted); }
+  .toast { position: absolute; left: 18px; right: 18px; bottom: 24px; background: #1E1B3A; color: #fff; border-radius: var(--r-md); padding: 12px 14px; font-weight: 700; font-size: 14px; opacity: 0; transform: translateY(8px); transition: .25s; pointer-events: none; z-index: 6; }
+  .toast.show { opacity: 1; transform: none; }
+
+  /* Project page phone */
+  .card { background: var(--el); border: 1px solid var(--border); border-radius: var(--r-md); padding: 14px; margin-bottom: 12px; }
+  .proj-list .p { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--border); cursor: pointer; }
+  .proj-list .p:last-child { border-bottom: 0; }
+  .proj-list .p.sel .pn { color: var(--primary); }
+  .pn { font-weight: 800; }
+  .pm { color: var(--muted); font-size: 12.5px; }
+  .bar { height: 10px; border-radius: 6px; background: var(--sel); overflow: hidden; display: flex; }
+  .bar span { display: block; height: 100%; }
+  .big { font-size: 32px; font-weight: 800; letter-spacing: -0.5px; }
+  .legend { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+  .legend div { display: flex; justify-content: space-between; font-size: 13px; }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 5px; margin-right: 6px; }
+  .seg { display: flex; background: var(--sel); border-radius: 999px; padding: 4px; margin-bottom: 12px; }
+  .seg div { flex: 1; text-align: center; padding: 8px; border-radius: 999px; font-weight: 800; font-size: 14px; color: var(--muted); }
+  .seg div.on { background: var(--el); color: var(--text); }
+  .tabbar { position: absolute; left: 0; right: 0; bottom: 0; height: 76px; background: var(--el); border-top: 1px solid var(--border); display: flex; justify-content: space-around; padding-top: 10px; }
+  .tabbar div { text-align: center; font-size: 11px; font-weight: 800; color: var(--muted); }
+  .tabbar div b { display: block; font-size: 22px; }
+  .tabbar div.on { color: var(--primary); }
+  .tag { display: inline-block; background: var(--sel); color: var(--primary); font-weight: 800; border-radius: 999px; padding: 2px 9px; font-size: 12.5px; }
+</style>
+</head>
+<body>
+<header class="page">
+  <h1>Shared <span style="color:var(--primary)">#projects</span> mock-up</h1>
+  <p>When a project-type task stops, the “What was it?” sheet offers projects as one-tap chips. They're ranked
+     <b>your own first</b>, then <b>popular in your role</b>, then <b>popular across all roles</b>. Typing <b>#</b> in the
+     note suggests projects with the same ranking. Using the same <code>#tag</code> is all it takes to share a project.
+     Everything here is clickable. Change the role or the task on the left and watch the ranking change.</p>
+</header>
+
+<div class="layout">
+  <!-- Controls + design notes -->
+  <aside class="panel">
+    <h2>Try it</h2>
+    <label for="role">You are…</label>
+    <select id="role"></select>
+    <label for="task">The timer that just stopped</label>
+    <select id="task"></select>
+    <div class="hint" id="taskHint"></div>
+
+    <div class="rules">
+      <h2>How it would work</h2>
+      <ol>
+        <li><b>A project is just a tag.</b> <code>#SYD5-Fitout</code> in a note. Letters, numbers and dashes. Matching ignores
+            case, so <code>#syd5-fitout</code> is the same project. Nothing to set up: whoever uses a tag first creates it.</li>
+        <li><b>“Valid” tasks.</b> Each task type gets a <code>project_based</code> switch (set in Supabase). Only those
+            tasks show the project chips. <b>#</b> still works in any note.</li>
+        <li><b>Ranking</b>. Each project appears once, in its highest group:
+          <div style="margin-top:6px"><span class="tierkey" style="background:var(--primary)"></span><b>Yours</b>: projects you've used, recent ones weighted higher (a use loses half its weight every 14 days).</div>
+          <div><span class="tierkey" style="background:var(--success)"></span><b>Popular in your role</b>: how many people in your role used it in the last 30 days, then hours.</div>
+          <div><span class="tierkey" style="background:var(--warn)"></span><b>Popular everywhere</b>: the same, across all roles.</div></li>
+        <li><b>Private notes stay private.</b> Suggestions come from a server function that returns only tag names and
+            counts, never anyone's note text.</li>
+        <li><b>Shared totals.</b> Hours per project across everyone, with the same visibility as today: your own,
+            plus your reports if you're a supervisor, plus everyone if you're an admin.</li>
+        <li><b>Housekeeping (admins).</b> Merge duplicates (<code>#SYD5Fitout</code> → <code>#SYD5-Fitout</code>) and
+            archive finished projects so they stop being suggested.</li>
+      </ol>
+    </div>
+  </aside>
+
+  <!-- Phone 1: stop sheet -->
+  <div class="phone-wrap">
+    <div class="cap">1 · Timer stops → pick a project</div>
+    <div class="phone"><div class="screen">
+      <div class="notch"></div>
+      <div class="scroll">
+        <div class="caption">Wednesday, December 16</div>
+        <div class="title">Good morning 👋</div>
+        <div class="hero"><div class="caption">Not tracking</div><div class="clock">00:00:00</div></div>
+        <div class="tiles" id="tiles"></div>
+      </div>
+      <div class="backdrop"></div>
+      <div class="sheet">
+        <div class="handle"></div>
+        <div class="head">
+          <div class="bubble" id="sBubble"></div>
+          <div><div class="caption" id="sDur">Nice! 1h 25m logged</div><div class="t" id="sTask"></div></div>
+        </div>
+        <div class="body" id="sBody"></div>
+        <div class="input">
+          <div class="ac" id="ac" hidden></div>
+          <input id="note" placeholder="What was it? Type # for projects" autocomplete="off">
+        </div>
+        <div class="note-hint" id="noteHint">Tip: type <b>#</b> to tag a project, e.g. “Cable tray walk with vendor #SYD5-Fitout”</div>
+        <div class="row"><button class="btn" id="save">📝 Save</button><button class="btn ghost" id="skip">Skip</button></div>
+      </div>
+      <div class="toast" id="toast"></div>
+    </div></div>
+  </div>
+
+  <!-- Phone 2: project totals -->
+  <div class="phone-wrap">
+    <div class="cap">2 · Shared project totals</div>
+    <div class="phone"><div class="screen">
+      <div class="notch"></div>
+      <div class="scroll">
+        <div class="title" style="margin-top:6px">Projects 🏷️</div>
+        <div class="seg"><div class="on">Last 30 days</div><div>This quarter</div></div>
+        <div class="card" id="detail"></div>
+        <div class="card proj-list" id="projList"></div>
+        <div class="note-hint" style="text-align:center">You see your own time, your reports' time and (admins) everyone's.</div>
+      </div>
+      <div class="tabbar"><div><b>⏱️</b>Today</div><div><b>🗂️</b>History</div><div class="on"><b>🏷️</b>Projects</div><div><b>👥</b>Team</div></div>
+    </div></div>
+  </div>
+</div>
+
+<script>
+// ---------- Sample data ----------
+const ROLES = {
+  'Technical Development Management': { emoji: '🧑‍💻', tasks: [
+    ['Deployment Project Management, Reporting & Comms','🗂️','#6C5CE7',true], ['Construction support','🏗️','#E17055',true],
+    ['IBX/Project Walkthroughs','🚶','#00B894',true], ['Capacity Support','📈','#0984E3',true], ['Meeting','💬','#FF7675',false],
+    ['General and Administrative','📋','#B08D57',false] ] },
+  'Electrical Engineering': { emoji: '⚡', tasks: [
+    ['Design Review','📐','#6C5CE7',true], ['Construction support','🏗️','#E17055',true], ['Commissioning','✅','#00B894',true],
+    ['Incident Support','🚨','#D63031',false], ['Meeting','💬','#FF7675',false], ['Training/Safety','🎓','#A29BFE',false] ] },
+  'Maximo Administration': { emoji: '🛠️', tasks: [
+    ['Asset Data Updates','🗃️','#6C5CE7',true], ['Report Development','📊','#0984E3',true], ['User Support','🙋','#00B894',false],
+    ['Meeting','💬','#FF7675',false], ['Ticket Management','🎫','#FDCB6E',false], ['General and Administrative','📋','#B08D57',false] ] },
+  'Compliance': { emoji: '🛡️', tasks: [
+    ['Audit Support','🔍','#6C5CE7',true], ['Policy Review','📜','#00B894',true], ['Meeting','💬','#FF7675',false],
+    ['Training/Safety','🎓','#A29BFE',false], ['Reporting and Analysis','📊','#0984E3',false], ['General and Administrative','📋','#B08D57',false] ] },
+};
+const ROLE_COLORS = { 'Technical Development Management': '#6C5CE7', 'Electrical Engineering': '#E17055', 'Maximo Administration': '#00B894', 'Compliance': '#0984E3' };
+
+// Entries: [person, role, project, daysAgo, hours]. "me" is the signed-in user (their role comes from the picker).
+const E = [];
+const add = (who, role, proj, days, hours) => E.push({ who, role, proj, days, hours });
+// My history: SYD5 a lot and recent, MEL2 older, SYD1 once recently
+[1,2,3,5,6,8,9,12].forEach(d => add('me', null, 'SYD5-Fitout', d, 2.5));
+[40,44,51].forEach(d => add('me', null, 'MEL2-Expansion', d, 3));
+add('me', null, 'SYD1-BMS-Migration', 4, 1.5);
+// Technical Development Management colleagues
+['ana','ben','cai','dee'].forEach((p,i) => { add(p,'Technical Development Management','HK1-UPS-Refresh', 2+i, 3); add(p,'Technical Development Management','HK1-UPS-Refresh', 9+i, 2); });
+['ana','ben','eli'].forEach((p,i) => add(p,'Technical Development Management','SG3-Cooling-Upgrade', 3+i, 4));
+['cai','fay'].forEach((p,i) => add(p,'Technical Development Management','SYD5-Fitout', 4+i, 3));
+add('gus','Technical Development Management','TY8-Decom', 6, 5);
+// Electrical Engineering
+['hal','ivy','jo','kim','lee'].forEach((p,i) => { add(p,'Electrical Engineering','OS4-PowerTrain', 1+i, 6); add(p,'Electrical Engineering','SYD5-Fitout', 3+i, 2); });
+['hal','ivy'].forEach((p,i) => add(p,'Electrical Engineering','HK1-UPS-Refresh', 5+i, 4));
+// Maximo Administration
+['max','ned','ola','pip','quinn','ria'].forEach((p,i) => { add(p,'Maximo Administration','Maximo-Rollout', 1+i, 5); add(p,'Maximo Administration','Maximo-Rollout', 8+i, 4); });
+['ned','ola'].forEach((p,i) => add(p,'Maximo Administration','SYD1-BMS-Migration', 2+i, 2));
+// Compliance
+['sam','tia','uma'].forEach((p,i) => { add(p,'Compliance','CDC-Audit-2027', 1+i, 4); add(p,'Compliance','SG3-Cooling-Upgrade', 6+i, 1.5); });
+
+// ---------- Ranking ----------
+const HALF_LIFE = 14, WINDOW = 30;
+function rank(myRole) {
+  const mine = new Map();
+  for (const e of E) if (e.who === 'me') mine.set(e.proj, (mine.get(e.proj) || 0) + Math.pow(0.5, e.days / HALF_LIFE));
+  const pop = (filter) => {
+    const people = new Map(), hours = new Map();
+    for (const e of E) {
+      if (e.who === 'me' || e.days > WINDOW || !filter(e)) continue;
+      if (!people.has(e.proj)) people.set(e.proj, new Set());
+      people.get(e.proj).add(e.who);
+      hours.set(e.proj, (hours.get(e.proj) || 0) + e.hours);
+    }
+    return [...people.keys()].map(p => ({ p, people: people.get(p).size, hours: hours.get(p) }))
+      .sort((a, b) => b.people - a.people || b.hours - a.hours);
+  };
+  const seen = new Set();
+  const yours = [...mine.entries()].sort((a, b) => b[1] - a[1]).map(([p]) => ({ p, why: lastUsed(p) }));
+  yours.forEach(x => seen.add(x.p));
+  const role = pop(e => e.role === myRole).filter(x => !seen.has(x.p)).slice(0, 4);
+  role.forEach(x => seen.add(x.p));
+  const all = pop(() => true).filter(x => !seen.has(x.p)).slice(0, 4);
+  return {
+    yours: yours.slice(0, 4),
+    role: role.map(x => ({ p: x.p, why: `${x.people} ${x.people === 1 ? 'person' : 'people'}` })),
+    all: all.map(x => ({ p: x.p, why: `${x.people} people` })),
+  };
+}
+function lastUsed(p) {
+  const d = Math.min(...E.filter(e => e.who === 'me' && e.proj === p).map(e => e.days));
+  return d <= 1 ? 'yesterday' : d < 14 ? `${d} days ago` : `${Math.round(d / 7)} wks ago`;
+}
+
+// ---------- UI ----------
+const $ = (id) => document.getElementById(id);
+const roleSel = $('role'), taskSel = $('task'), note = $('note'), ac = $('ac');
+Object.keys(ROLES).forEach(r => roleSel.add(new Option(`${ROLES[r].emoji} ${r}`, r)));
+let picked = new Set();
+
+function fillTasks() {
+  const r = ROLES[roleSel.value];
+  taskSel.innerHTML = '';
+  r.tasks.forEach(([n,, , pb], i) => taskSel.add(new Option(`${pb ? '🏷️ ' : ''}${n}`, i)));
+  $('tiles').innerHTML = r.tasks.map(([n, e, c]) => `<div class="tile"><div class="e" style="background:${c}2e">${e}</div><div class="n">${n}</div></div>`).join('');
+}
+function currentTask() { return ROLES[roleSel.value].tasks[+taskSel.value]; }
+
+function chip(item, tierColor) {
+  const on = picked.has(item.p);
+  return `<button class="chip ${on ? 'on' : ''}" data-p="${item.p}" style="${on ? '' : `border-color:${tierColor}55`}">#${item.p} <small>${item.why}</small></button>`;
+}
+function renderSheet() {
+  const [name, emoji, color, projectBased] = currentTask();
+  $('sBubble').textContent = emoji; $('sBubble').style.background = color + '2e';
+  $('sTask').textContent = name;
+  $('taskHint').innerHTML = projectBased
+    ? '🏷️ Project-based task: the sheet shows project chips.'
+    : 'Not project-based: no chips, but typing <b>#</b> in the note still suggests projects.';
+  const t = rank(roleSel.value);
+  let html = '';
+  if (projectBased) {
+    html += `<div class="label">Which project? <span class="muted">(optional)</span></div>`;
+    const tier = (title, col, items) => items.length ? `<div class="tier"><div class="tier-h"><span class="tierkey" style="background:${col}"></span>${title}</div><div class="chips">${items.map(i => chip(i, col)).join('')}</div></div>` : '';
+    html += tier('Yours', 'var(--primary)', t.yours);
+    html += tier(`Popular in ${roleSel.value}`, 'var(--success)', t.role);
+    html += tier('Popular across all roles', 'var(--warn)', t.all);
+  }
+  html += `<div class="label" style="margin-top:4px">What was it? <span class="muted">(optional)</span></div>`;
+  $('sBody').innerHTML = html;
+  $('sBody').querySelectorAll('.chip').forEach(b => b.onclick = () => togglePick(b.dataset.p));
+}
+
+function togglePick(p) {
+  const tag = '#' + p;
+  if (picked.has(p)) { picked.delete(p); note.value = note.value.replace(new RegExp('\\s*' + tag.replace(/[-]/g, '\\-'), 'i'), '').trim(); }
+  else { picked.add(p); note.value = (note.value.trim() + ' ' + tag).trim(); }
+  renderSheet();
+}
+function syncPickedFromNote() {
+  const tags = new Set((note.value.match(/#[A-Za-z0-9-]+/g) || []).map(t => t.slice(1).toLowerCase()));
+  picked = new Set(allProjects().filter(p => tags.has(p.toLowerCase())));
+}
+function allProjects() { return [...new Set(E.map(e => e.proj))]; }
+
+// "#" autocomplete with the same ranking, then everything else alphabetically
+let acItems = [], acIndex = 0;
+function updateAc() {
+  const caret = note.selectionStart, before = note.value.slice(0, caret);
+  const m = before.match(/#([A-Za-z0-9-]*)$/);
+  if (!m) { ac.hidden = true; return; }
+  const q = m[1].toLowerCase();
+  const t = rank(roleSel.value);
+  const ordered = [...t.yours.map(x => ({ ...x, src: 'Yours' })), ...t.role.map(x => ({ ...x, src: 'Your role' })), ...t.all.map(x => ({ ...x, src: 'Popular' }))];
+  const seen = new Set(ordered.map(x => x.p));
+  allProjects().filter(p => !seen.has(p)).sort().forEach(p => ordered.push({ p, why: '', src: '' }));
+  acItems = ordered.filter(x => x.p.toLowerCase().startsWith(q) || (q.length > 1 && x.p.toLowerCase().includes(q))).slice(0, 5);
+  const exact = allProjects().some(p => p.toLowerCase() === q);
+  if (q.length >= 2 && !exact) acItems.push({ p: m[1], create: true });
+  acIndex = 0;
+  ac.innerHTML = acItems.map((x, i) => x.create
+    ? `<button data-i="${i}" class="${i === acIndex ? 'active' : ''}"><span class="new">＋ New project #${x.p}</span><span class="why">shared once used</span></button>`
+    : `<button data-i="${i}" class="${i === acIndex ? 'active' : ''}"><span><b>#${x.p}</b></span><span class="why">${[x.src, x.why].filter(Boolean).join(' · ')}</span></button>`).join('');
+  ac.hidden = acItems.length === 0;
+  ac.querySelectorAll('button').forEach(b => b.onmousedown = (ev) => { ev.preventDefault(); applyAc(+b.dataset.i); });
+}
+function applyAc(i) {
+  const x = acItems[i]; if (!x) return;
+  const caret = note.selectionStart, before = note.value.slice(0, caret), after = note.value.slice(caret);
+  note.value = before.replace(/#([A-Za-z0-9-]*)$/, '#' + x.p + ' ') + after.replace(/^\S*/, '');
+  if (x.create) { add('me', null, x.p, 0, 0); toast(`#${x.p} created. Others will see it once you save.`); }
+  ac.hidden = true; syncPickedFromNote(); renderSheet(); note.focus();
+}
+note.addEventListener('input', () => { syncPickedFromNote(); renderSheet(); updateAc(); });
+note.addEventListener('click', updateAc);
+note.addEventListener('blur', () => setTimeout(() => (ac.hidden = true), 100));
+note.addEventListener('keydown', (e) => {
+  if (ac.hidden) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault(); acIndex = (acIndex + (e.key === 'ArrowDown' ? 1 : acItems.length - 1)) % acItems.length;
+    ac.querySelectorAll('button').forEach((b, i) => b.classList.toggle('active', i === acIndex));
+  } else if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); applyAc(acIndex); }
+  else if (e.key === 'Escape') ac.hidden = true;
+});
+
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 2400); }
+$('save').onclick = () => {
+  const tags = note.value.match(/#[A-Za-z0-9-]+/g) || [];
+  toast(tags.length ? `Saved with ${tags.join(', ')} ✨` : 'Saved ✨');
+  for (const t of tags) { const p = allProjects().find(x => x.toLowerCase() === t.slice(1).toLowerCase()) || t.slice(1); add('me', null, p, 0, 1.4); }
+  note.value = ''; picked.clear(); renderSheet(); renderProjects();
+};
+$('skip').onclick = () => { note.value = ''; picked.clear(); renderSheet(); toast('Skipped'); };
+
+// ---------- Project totals ----------
+let selected = 'SYD5-Fitout';
+function renderProjects() {
+  const recent = E.filter(e => e.days <= WINDOW);
+  const by = new Map();
+  for (const e of recent) {
+    const role = e.who === 'me' ? roleSel.value : e.role;
+    if (!by.has(e.proj)) by.set(e.proj, { hours: 0, people: new Set(), roles: new Map() });
+    const x = by.get(e.proj); x.hours += e.hours; x.people.add(e.who); x.roles.set(role, (x.roles.get(role) || 0) + e.hours);
+  }
+  const list = [...by.entries()].sort((a, b) => b[1].hours - a[1].hours);
+  if (!by.has(selected)) selected = list[0][0];
+  const d = by.get(selected);
+  const roles = [...d.roles.entries()].sort((a, b) => b[1] - a[1]);
+  const mineH = recent.filter(e => e.who === 'me' && e.proj === selected).reduce((s, e) => s + e.hours, 0);
+  $('detail').innerHTML = `
+    <span class="tag">#${selected}</span>
+    <div class="big" style="margin-top:8px">${d.hours.toFixed(1)} h</div>
+    <div class="pm">${d.people.size} people · ${roles.length} role${roles.length === 1 ? '' : 's'} · you: ${mineH.toFixed(1)} h</div>
+    <div class="bar" style="margin-top:12px">${roles.map(([r, h]) => `<span style="width:${(h / d.hours) * 100}%;background:${ROLE_COLORS[r]}"></span>`).join('')}</div>
+    <div class="legend">${roles.map(([r, h]) => `<div><span><span class="dot" style="background:${ROLE_COLORS[r]}"></span>${r}</span><b>${h.toFixed(1)} h</b></div>`).join('')}</div>`;
+  $('projList').innerHTML = list.map(([p, x]) => `
+    <div class="p ${p === selected ? 'sel' : ''}" data-p="${p}">
+      <div style="flex:1"><div class="pn">#${p}</div><div class="pm">${x.people.size} people · ${x.roles.size} role${x.roles.size === 1 ? '' : 's'}</div></div>
+      <b>${x.hours.toFixed(0)} h</b></div>`).join('');
+  $('projList').querySelectorAll('.p').forEach(el => el.onclick = () => { selected = el.dataset.p; renderProjects(); });
+}
+
+roleSel.onchange = () => { fillTasks(); taskSel.value = 0; picked.clear(); note.value = ''; renderSheet(); renderProjects(); };
+taskSel.onchange = () => { picked.clear(); note.value = ''; renderSheet(); };
+fillTasks(); taskSel.value = 1; renderSheet(); renderProjects();
+</script>
+</body>
+</html>
