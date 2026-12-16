@@ -44,6 +44,7 @@ export default function TabsLayout() {
         }}>
         <Tabs.Screen name="index" options={{ title: 'Today', tabBarIcon: icon('⏱️') }} />
         <Tabs.Screen name="history" options={{ title: 'History', tabBarIcon: icon('🗂️') }} />
+        <Tabs.Screen name="projects" options={{ title: 'Projects', tabBarIcon: icon('🏷️') }} />
         <Tabs.Screen
           name="team"
           options={{ title: isAdmin ? 'Team' : 'My team', tabBarIcon: icon('👥'), href: showTeam ? undefined : null }}

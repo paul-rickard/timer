@@ -270,3 +270,77 @@ end $$;
 reset role;
 do $$ begin assert (select count(*) from private.pins) = 0, 'pin removed'; end $$;
 \echo 'PIN TESTS PASSED'
+
+-- ---- Projects (#tags in notes) ---------------------------------------------------
+do $$ begin
+  assert (select array_agg(t order by lower(t)) from private.note_tags('Walk #SYD5-Fitout, #syd5-fitout C# #123 #a x#y #-Max-Roll- (#Lab)') as t) = array['Lab','Max-Roll','SYD5-Fitout']::text[], 'tag parsing';
+  assert (select count(*) from private.note_tags(null)) = 0, 'null note';
+  assert (select count(*) from public.task_types where project_based) > 0, 'some tasks are project work';
+end $$;
+
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000a', false);
+insert into public.time_entries (task_type_id, work_date, started_at, ended_at, note)
+  values ((select id from public.task_types where name = 'Meeting' limit 1), current_date, now() - interval '2 hours', now() - interval '1 hour',
+          'Walk #SYD5-Fitout then #syd5-fitout again, plus #Maximo-Rollout');
+do $$ begin
+  assert (select count(*) from public.projects) = 2, 'projects created on first use';
+  assert (select name from public.projects where slug = 'syd5-fitout') = 'SYD5-Fitout', 'first spelling kept';
+  assert (select count(*) from public.entry_projects) = 2, 'entry linked once per project';
+end $$;
+update public.time_entries set note = 'Now just #Other-Job' where note like 'Walk #SYD5%';
+do $$ begin
+  assert (select count(*) from public.entry_projects) = 1, 'links follow note edits';
+  assert (select p.slug from public.entry_projects ep join public.projects p on p.id = ep.project_id) = 'other-job', 'relinked';
+  assert (select my_score > 0.9 and my_last_days = 0 from public.project_suggestions() where name = 'Other-Job'), 'my score';
+  assert (select coalesce(sum(my_score), 0) from public.project_suggestions() where name = 'SYD5-Fitout') = 0, 'untagged: no score';
+end $$;
+select pg_temp.expect_error($q$ insert into public.projects (slug, name) values ('x1', 'x1') $q$, 'users cannot create projects directly');
+select pg_temp.expect_error($q$ insert into public.entry_projects select id, (select id from public.projects limit 1) from public.time_entries limit 1 $q$, 'users cannot link directly');
+select pg_temp.expect_error($q$ select public.merge_projects((select id from public.projects where slug = 'other-job'), (select id from public.projects where slug = 'syd5-fitout')) $q$, 'users cannot merge');
+update public.projects set archived = true;
+do $$ begin assert (select count(*) from public.projects where archived) = 0, 'users cannot archive'; end $$;
+
+-- Bob sees the project list and aggregate popularity, never Alice's entries or links
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
+do $$ begin
+  assert (select count(*) from public.projects) = 3, 'bob sees projects';
+  assert (select count(*) from public.entry_projects) = 0, 'bob cannot see alice''s links';
+  assert (select all_people = 1 and all_hours between 0.99 and 1.01 and my_score = 0 from public.project_suggestions() where name = 'Other-Job'), 'popular with others';
+end $$;
+insert into public.time_entries (task_type_id, work_date, started_at, ended_at, note)
+  values ((select id from public.task_types where name = 'Meeting' limit 1), current_date, now() - interval '3 hours', now() - interval '150 minutes', 'Kickoff #other-job');
+do $$ begin
+  assert (select count(*) from public.entry_projects) = 1, 'bob sees his own link';
+  assert (select my_score > 0 and all_people = 1 from public.project_suggestions() where name = 'Other-Job'), 'bob uses it too';
+end $$;
+
+-- Admin merges a duplicate and archives
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000c', false);
+do $$ begin assert (select count(*) from public.entry_projects) = 2, 'admin sees all links'; end $$;
+select public.merge_projects((select id from public.projects where slug = 'other-job'), (select id from public.projects where slug = 'syd5-fitout'));
+do $$ begin
+  assert (select count(*) from public.entry_projects ep join public.projects p on p.id = ep.project_id where p.slug = 'syd5-fitout') = 2, 'links moved';
+  assert (select archived and merged_into is not null from public.projects where slug = 'other-job'), 'old one archived + merged';
+  assert (select count(*) from public.project_suggestions() where name = 'Other-Job') = 0, 'merged hidden from suggestions';
+end $$;
+update public.projects set archived = true where slug = 'maximo-rollout';
+do $$ begin assert (select archived from public.projects where slug = 'maximo-rollout'), 'admin archives'; end $$;
+select pg_temp.expect_error($q$ update public.projects set name = 'Hacked' $q$, 'only archived is editable');
+
+-- After the merge, the old tag lands on the new project
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000b', false);
+update public.time_entries set note = 'More #OTHER-JOB' where note = 'Kickoff #other-job';
+do $$ begin
+  assert (select p.slug from public.entry_projects ep join public.projects p on p.id = ep.project_id) = 'syd5-fitout', 'old tag follows merge';
+end $$;
+delete from public.time_entries where note like 'More #%';
+do $$ begin assert (select count(*) from public.entry_projects) = 0, 'links go with the entry'; end $$;
+reset role;
+
+set role anon;
+select pg_temp.expect_error($q$ select * from public.projects $q$, 'anon projects');
+select pg_temp.expect_error($q$ select * from public.project_suggestions() $q$, 'anon suggestions');
+select pg_temp.expect_error($q$ select private.note_tags('#x1') $q$, 'anon tag helper');
+reset role;
+\echo 'PROJECT TESTS PASSED'

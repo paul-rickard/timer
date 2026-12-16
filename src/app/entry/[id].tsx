@@ -1,8 +1,9 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { NoteChips } from '@/components/note-chips';
+import { ProjectChips, ProjectNoteInput } from '@/components/project-tags';
 import { Definition } from '@/components/task-info-sheet';
 import { TimeField } from '@/components/time-field';
 import { Button, Card, ErrorNote, Loading, Screen, Txt } from '@/components/ui';
@@ -12,6 +13,7 @@ import { useAllTaskTypes, useDayEntries, useDeleteEntry, useEntry, useRecentEntr
 import { confirm } from '@/lib/confirm';
 import { light, success, warn } from '@/lib/haptics';
 import { recentNotes } from '@/lib/notes';
+import { addTag, noteTags } from '@/lib/projects';
 import { combineDateTime, combineEndTime, formatDayLabel, formatDuration, formatTimeOfDay, toDateKey } from '@/lib/time';
 import type { TimeEntry } from '@/lib/types';
 
@@ -210,11 +212,12 @@ function EntryForm({
       </Card>
 
       <Txt variant="heading">Note</Txt>
-      <TextInput
+      {selectedTask?.project_based && <ProjectChips note={note} onChange={setNote} />}
+      <ProjectNoteInput
         testID="note-input"
         value={note}
         onChangeText={setNote}
-        placeholder="Optional: what were you working on?"
+        placeholder="Optional: what were you working on? Type # for a project"
         placeholderTextColor={t.textSecondary}
         multiline
         style={[
@@ -227,7 +230,7 @@ function EntryForm({
         <NoteChips
           notes={recentNotes(recent.data ?? [], taskId, 6, id).filter((n) => n !== note.trim())}
           color={selectedTask?.color}
-          onPick={setNote}
+          onPick={(n) => setNote(noteTags(note).reduce(addTag, n))}
         />
       )}
 

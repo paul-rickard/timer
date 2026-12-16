@@ -15,6 +15,32 @@ export type TaskType = {
   color: string;
   sort_order: number;
   active: boolean;
+  /** Project work: the stop sheet offers #project chips. */
+  project_based?: boolean;
+};
+
+/** A shared #tag. Notes link entries to projects; see supabase/migrations/*_projects.sql. */
+export type Project = {
+  id: string;
+  /** Lower-case tag, e.g. "syd5-fitout". */
+  slug: string;
+  /** Spelling from first use, e.g. "SYD5-Fitout". */
+  name: string;
+  archived: boolean;
+  merged_into: string | null;
+  created_at: string;
+};
+
+/** One row of project_suggestions(): aggregates only. */
+export type ProjectStats = {
+  id: string;
+  name: string;
+  my_score: number;
+  my_last_days: number | null;
+  role_people: number;
+  role_hours: number;
+  all_people: number;
+  all_hours: number;
 };
 
 export type TimeEntry = {

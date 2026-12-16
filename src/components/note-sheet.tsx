@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { SlideInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -9,10 +9,12 @@ import { useDeleteEntry, useRecentEntries, useSetNote } from '@/lib/api';
 import { notify } from '@/lib/confirm';
 import { success } from '@/lib/haptics';
 import { ASK_NOTE_MIN_SECONDS, recentNotes } from '@/lib/notes';
+import { addTag, noteTags } from '@/lib/projects';
 import { formatDuration } from '@/lib/time';
 import type { TaskType } from '@/lib/types';
 
 import { NoteChips } from './note-chips';
+import { ProjectChips, ProjectNoteInput } from './project-tags';
 import { Button, Txt } from './ui';
 
 export type JustStopped = { entryId: string; task: TaskType; seconds: number; note: string | null };
@@ -120,13 +122,25 @@ function NoteSheetBody({ stopped, onClose }: { stopped: JustStopped; onClose: ()
           </View>
         </View>
 
-        <Txt variant="bodyBold">What was it? <Txt muted>(optional)</Txt></Txt>
-        <NoteChips notes={notes} color={stopped.task.color} onPick={save} />
-        <TextInput
+        <ScrollView
+          style={{ flexGrow: 0, maxHeight: 360 }}
+          contentContainerStyle={{ gap: Spacing.three }}
+          keyboardShouldPersistTaps="handled">
+          {stopped.task.project_based && (
+            <>
+              <Txt variant="bodyBold">Which project? <Txt muted>(optional)</Txt></Txt>
+              <ProjectChips note={text} onChange={setText} />
+            </>
+          )}
+          <Txt variant="bodyBold">What was it? <Txt muted>(optional)</Txt></Txt>
+          {/* A recent note keeps any projects already picked. */}
+          <NoteChips notes={notes} color={stopped.task.color} onPick={(n) => save(noteTags(text).reduce(addTag, n))} />
+        </ScrollView>
+        <ProjectNoteInput
           testID="note-sheet-input"
           value={text}
           onChangeText={setText}
-          placeholder={notes.length ? 'Or type something new…' : 'e.g. Vendor call about access approvals'}
+          placeholder={notes.length ? 'Or type something new… (# for a project)' : 'e.g. Vendor call #SYD5-Fitout'}
           placeholderTextColor={t.textSecondary}
           returnKeyType="done"
           onSubmitEditing={() => save(text)}

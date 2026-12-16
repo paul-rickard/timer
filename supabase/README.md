@@ -19,10 +19,12 @@ This creates:
 | `roles` | The 12 role types users choose from. |
 | `task_types` | The preconfigured tasks shown as tiles, one list per role (`role_id`), each with a `description` shown in the app. |
 | `time_entries` | Each block of tracked time. Only one may be running (`ended_at is null`) per user. `last_seen_at` is the running timer's latest heartbeat. |
+| `projects` | Shared #tags (`slug` lower-case, `name` as first typed). Created automatically the first time a note uses the tag. `archived` hides it from suggestions; `merged_into` points a duplicate at the real one. |
+| `entry_projects` | Which entries carry which project. Kept in step with notes by a trigger, so nothing writes it directly. |
 | `feedback` | Ideas and bug reports sent from the app (`kind` idea/bug, `message`, `context` = platform and version, `status` new/done). |
 | `timesheets` | Legacy (from when days were submitted). No longer used. |
 
-It also creates these RPCs: `switch_task`, `stop_task(p_at)` (stop now or at a given time, clamped to now) and `heartbeat` (an open app is still watching the running timer).
+It also creates these RPCs: `switch_task`, `stop_task(p_at)` (stop now or at a given time, clamped to now), `heartbeat` (an open app is still watching the running timer), `project_suggestions()` (per-project counts for ranking the stop sheet: never notes or names) and `merge_projects(from, into)` (admins).
 
 Row Level Security rules:
 - Users only see their own data.
@@ -31,6 +33,7 @@ Row Level Security rules:
 - Users can set their own role, but can't make themselves admin.
 - Roles and task types are read-only from the app.
 - Admins can read everything.
+- Everyone signed in can see the list of project names and the people/hours counts behind the suggestions. Project **totals** follow entry visibility: your own, your reports' if you're a supervisor, everyone's for admins. Only admins archive or merge projects.
 - Anyone signed in can send feedback and see what they sent. Only admins see everyone's, mark it done or delete it. Nobody can edit a message after sending.
 
 ## PIN sign-in
@@ -66,6 +69,7 @@ The role and task lists come from `seed/roles.mjs`, which is the source of truth
 - **Small tweaks** (rename a task, fix a definition, reorder, hide): use **Table Editor → task_types** (`name`, `description`, `emoji`, `color`, `sort_order`, `active`) or **roles**.
 - **New role or task:** insert a row in `roles` or `task_types` (set `role_id`). Or add it to `seed/roles.mjs` and write a new migration with just the inserts.
 - Set `active = false` to hide a task without breaking old entries. Don't delete task types that have been used.
+- `project_based` (true/false) marks project work: those tasks show "Which project?" chips when the timer stops. It was set by name (project, construction, deployment, capacity, liquid cooling, MOP review, lifecycle planning, pre-sales, installation, commissioning). Flip it per task in the Table Editor. New tasks default to false.
 - People pick their role on first sign-in and can change it from **History → Change role**. Time already logged keeps its original task.
 
 ## Tests

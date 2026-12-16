@@ -4,7 +4,7 @@ import { useUserId } from '@/providers/auth';
 
 import { supabase } from './supabase';
 import { addDays, toDateKey } from './time';
-import type { Feedback, FeedbackKind, Profile, Role, TaskType, TimeEntry } from './types';
+import type { Feedback, FeedbackKind, Profile, Project, ProjectStats, Role, TaskType, TimeEntry } from './types';
 
 // Note: admins can read everyone's rows, so "my" queries always filter by user_id.
 
@@ -19,6 +19,7 @@ const keys = {
   myFeedback: (uid: string) => ['feedback', 'mine', uid] as const,
   inbox: ['feedback', 'inbox'] as const,
   hasPin: (uid: string) => ['pin', uid] as const,
+  projects: ['projects'] as const,
 };
 
 /** Cache key of my running entry (the timer guardian reads it between renders). */
@@ -176,6 +177,8 @@ function useInvalidateMine() {
     Promise.all([
       qc.invalidateQueries({ queryKey: ['entries', uid] }),
       qc.invalidateQueries({ queryKey: ['team'] }),
+      // Notes carry #project tags.
+      qc.invalidateQueries({ queryKey: keys.projects }),
     ]);
 }
 
@@ -391,5 +394,71 @@ export function useSetPin() {
   return useMutation({
     mutationFn: async (pin: string) => unwrap(await supabase.rpc('set_pin', { p_pin: pin })),
     onSuccess: () => qc.setQueryData(keys.hasPin(uid), true),
+  });
+}
+
+// ---- Projects -----------------------------------------------------------
+
+/** Every project (incl. archived and merged, so old tags still resolve to a name). */
+export function useProjects() {
+  return useQuery({
+    queryKey: [...keys.projects, 'list'],
+    queryFn: async () =>
+      unwrap<Project[]>(
+        await supabase.from('projects').select('id, slug, name, archived, merged_into, created_at').order('name'),
+      ),
+    staleTime: 60_000,
+  });
+}
+
+/** Ranking inputs for the stop sheet and # autocomplete (aggregates only). */
+export function useProjectSuggestions(enabled = true) {
+  const uid = useUserId();
+  return useQuery({
+    queryKey: [...keys.projects, 'suggestions', uid],
+    enabled,
+    queryFn: async () => unwrap<ProjectStats[]>(await supabase.rpc('project_suggestions')),
+    staleTime: 60_000,
+  });
+}
+
+export type ProjectLink = {
+  project_id: string;
+  entry: Pick<TimeEntry, 'id' | 'user_id' | 'task_type_id' | 'work_date' | 'started_at' | 'ended_at'>;
+};
+
+/** Tagged entries between two dates that I can see (mine, my reports', or everyone's for admins). */
+export function useProjectLinks(from: string, to: string) {
+  const uid = useUserId();
+  return useQuery({
+    queryKey: [...keys.projects, 'links', uid, from, to],
+    queryFn: async () =>
+      unwrap<ProjectLink[]>(
+        (await supabase
+          .from('entry_projects')
+          .select('project_id, entry:time_entries!inner(id, user_id, task_type_id, work_date, started_at, ended_at)')
+          .gte('entry.work_date', from)
+          .lte('entry.work_date', to)) as unknown as { data: ProjectLink[] | null; error: { message: string } | null },
+      ),
+  });
+}
+
+/** Admins: hide a project from suggestions (or bring it back). */
+export function useSetProjectArchived() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, archived }: { id: string; archived: boolean }) =>
+      unwrap(await supabase.from('projects').update({ archived }).eq('id', id).select('id').single()),
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.projects }),
+  });
+}
+
+/** Admins: fold a duplicate project into another; its tags then count towards that one. */
+export function useMergeProjects() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ from, into }: { from: string; into: string }) =>
+      unwrap(await supabase.rpc('merge_projects', { p_from: from, p_into: into })),
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.projects }),
   });
 }
