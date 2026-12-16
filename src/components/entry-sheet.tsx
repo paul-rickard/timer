@@ -298,7 +298,6 @@ function Details({ request, onClose }: { request: EntryRequest; onClose: () => v
                       ]}>
                       <Txt variant="small" color={on ? readableOn(x.color) : t.text} numberOfLines={1}>
                         {x.emoji} {x.name}
-                        {x.project_based ? '  🏷️' : ''}
                       </Txt>
                     </Pressable>
                   );
@@ -336,14 +335,11 @@ function Details({ request, onClose }: { request: EntryRequest; onClose: () => v
           </View>
         </View>
 
-        {task?.project_based && (
-          <>
-            <Txt variant="bodyBold">
-              Which project? <Txt muted>(optional)</Txt>
-            </Txt>
-            <ProjectChips note={note} onChange={setNote} />
-          </>
-        )}
+        {/* Any task can be project work, so suggestions always show. */}
+        <Txt variant="bodyBold">
+          Which project? <Txt muted>(optional)</Txt>
+        </Txt>
+        <ProjectChips note={note} onChange={setNote} />
 
         <Txt variant="bodyBold">
           What was it? <Txt muted>(optional)</Txt>

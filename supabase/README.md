@@ -69,7 +69,7 @@ The role and task lists come from `seed/roles.mjs`, which is the source of truth
 - **Small tweaks** (rename a task, fix a definition, reorder, hide): use **Table Editor → task_types** (`name`, `description`, `emoji`, `color`, `sort_order`, `active`) or **roles**.
 - **New role or task:** insert a row in `roles` or `task_types` (set `role_id`). Or add it to `seed/roles.mjs` and write a new migration with just the inserts.
 - Set `active = false` to hide a task without breaking old entries. Don't delete task types that have been used.
-- `project_based` (true/false) marks project work: those tasks show "Which project?" chips when the timer stops. It was set by name (project, construction, deployment, capacity, liquid cooling, MOP review, lifecycle planning, pre-sales, installation, commissioning). Flip it per task in the Table Editor. New tasks default to false.
+- `project_based` (true/false) was set by name for project-type tasks. The app no longer uses it (project suggestions show for every task); it's kept in case it's useful for reporting.
 - People pick their role on first sign-in and can change it from **History → Change role**. Time already logged keeps its original task.
 
 ## Tests

@@ -15,7 +15,7 @@ export type TaskType = {
   color: string;
   sort_order: number;
   active: boolean;
-  /** Project work: the stop sheet offers #project chips. */
+  /** Flagged as project work by name. Unused by the app now: every task offers #project chips. */
   project_based?: boolean;
 };
 
